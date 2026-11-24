@@ -1,204 +1,194 @@
-import { Prisma, type Rol, type EstadoTurno } from "@prisma/client";
+import type { Prisma, Turno } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { AppError } from "../errors/AppError";
-import { HORARIOS, CUPOS_POR_HORARIO } from "../config/negocio";
-import { turnoInclude, type TurnoConDetalle } from "../types/turno.types";
-import { esDomingo, yaPaso } from "../utils/fechas";
-import { descontarPorServicio } from "./insumo.service";
-import type { TurnoCreate, TurnoUpdate } from "../validations/turno.validation";
+import { horasHasta, hoyAR, yaPaso } from "../utils/fechas";
+import type { ReservaInput, TurnoFiltro, TurnoManualInput } from "../validations/turno.validation";
+import { clienteDelActor, esCliente, SIN_PERMISO, verificarAlcance, type Actor } from "./alcance.service";
+import { validarFranja } from "./agenda.service";
+import * as configuracion from "./configuracion.service";
+import { comprobante, notificarTurno } from "./notificacion.service";
+import { precioVigente } from "./precio.service";
 
-type UsuarioSesion = { id: number; rol: Rol };
+// ─────────────────────────────────────────────────────────────────────────────
+// Módulo 3 · Turnos: CU-AGE-02 Reservar, CU-AGE-03 Cancelar, CU-AGE-04 Reprogramar,
+// CU-AGE-07 Asignar Manualmente. Cada uno invoca CU-AGE-05 (notificación).
+// ─────────────────────────────────────────────────────────────────────────────
 
-const ESTADOS_QUE_OCUPAN: EstadoTurno[] = ["PENDIENTE", "CONFIRMADO", "EN_PROCESO", "COMPLETADO"];
+const turnoInclude = {
+  cliente: { select: { id: true, nombre: true, apellido: true, dni: true, telefono: true, email: true } },
+  vehiculo: { select: { id: true, patente: true, marca: true, modelo: true } },
+  servicio: { select: { id: true, nombre: true, duracionMin: true } },
+  detalle: { select: { id: true } },
+} satisfies Prisma.TurnoInclude;
 
-export async function findAll(filtros: { fecha?: string; estado?: EstadoTurno } = {}): Promise<TurnoConDetalle[]> {
-  return prisma.turno.findMany({
-    where: { fecha: filtros.fecha, estado: filtros.estado },
-    include: turnoInclude,
-    orderBy: [{ fecha: "asc" }, { hora: "asc" }],
-  });
-}
-
-export async function findById(id: number): Promise<TurnoConDetalle | null> {
-  return prisma.turno.findUnique({ where: { id }, include: turnoInclude });
-}
-
-/** Horarios del día con su disponibilidad (los cancelados liberan el lugar). */
-export async function disponibles(fecha: string) {
-  if (esDomingo(fecha)) return { fecha, cerrado: true, horarios: HORARIOS, ocupados: [...HORARIOS], libres: [] };
-  const turnos = await prisma.turno.findMany({
-    where: { fecha, estado: { in: ESTADOS_QUE_OCUPAN } },
-    select: { hora: true },
-  });
-  const usados = new Map<string, number>();
-  for (const t of turnos) usados.set(t.hora, (usados.get(t.hora) ?? 0) + 1);
-
-  const ocupados = HORARIOS.filter((h) => (usados.get(h) ?? 0) >= CUPOS_POR_HORARIO);
+/**
+ * RN-02: el Cliente cancela o reprograma con al menos N horas de anticipación
+ * (parametrizable). El Administrador no tiene restricción.
+ * Un turno "a reprogramar" lo generó el local (bloqueo de agenda): no aplica RN-02.
+ */
+function acciones(t: Pick<Turno, "estado" | "fecha" | "hora">, actor: Actor, anticipacionHoras: number) {
+  const vigente = (t.estado === "CONFIRMADO" || t.estado === "A_REPROGRAMAR") && !yaPaso(t.fecha, t.hora);
+  const enPlazo = !esCliente(actor) || t.estado === "A_REPROGRAMAR" || horasHasta(t.fecha, t.hora) >= anticipacionHoras;
   return {
-    fecha,
-    cerrado: false,
-    horarios: HORARIOS,
-    ocupados,
-    libres: HORARIOS.filter((h) => !ocupados.includes(h)),
+    puedeCancelar: vigente && enPlazo,
+    puedeReprogramar: vigente && enPlazo,
+    fueraDePlazo: vigente && !enPlazo, // A1: debe solicitarse al local
   };
 }
 
-async function verificarHorarioLibre(fecha: string, hora: string, excluirTurnoId?: number) {
-  if (esDomingo(fecha)) throw new AppError(400, "El taller no atiende los domingos");
-  if (yaPaso(fecha, hora)) {
-    throw new AppError(400, "No se pueden reservar turnos en un día u horario que ya pasó");
+/** Grilla de turnos (CU-AGE-03 / CU-AGE-04). RN-01: el cliente ve solo los suyos. */
+export async function findAll(f: TurnoFiltro, actor: Actor) {
+  const propio = await clienteDelActor(actor);
+  const where: Prisma.TurnoWhereInput = {
+    clienteId: propio ?? undefined,
+    vehiculoId: f.vehiculoId,
+    estado: f.estado,
+    fecha: f.desde || f.hasta ? { gte: f.desde, lte: f.hasta } : undefined,
+  };
+  if (f.texto && propio === null) {
+    const t = f.texto;
+    where.OR = [
+      { cliente: { apellido: { contains: t, mode: "insensitive" } } },
+      { cliente: { nombre: { contains: t, mode: "insensitive" } } },
+      { cliente: { dni: { contains: t } } },
+      { vehiculo: { patente: { contains: t.replace(/[\s-]/g, "").toUpperCase() } } },
+    ];
   }
-  const ocupacion = await prisma.turno.count({
-    where: {
-      fecha,
-      hora,
-      estado: { in: ESTADOS_QUE_OCUPAN },
-      ...(excluirTurnoId ? { id: { not: excluirTurnoId } } : {}),
-    },
+  const { anticipacionMinCancelHoras } = await configuracion.obtener();
+  const turnos = await prisma.turno.findMany({ where, include: turnoInclude, orderBy: [{ fecha: "asc" }, { hora: "asc" }] });
+  return turnos.map((t) => ({ ...t, ...acciones(t, actor, anticipacionMinCancelHoras) }));
+}
+
+async function obtenerConAlcance(id: number, actor: Actor) {
+  const t = await prisma.turno.findUnique({ where: { id }, include: turnoInclude });
+  if (!t) throw new AppError(404, "Turno no encontrado");
+  await verificarAlcance(actor, t.clienteId);
+  return t;
+}
+
+/** Detalle del turno con el historial de notificaciones (CU-AGE-05 paso 3). */
+export async function findById(id: number, actor: Actor) {
+  const t = await obtenerConAlcance(id, actor);
+  const { anticipacionMinCancelHoras } = await configuracion.obtener();
+  const notificaciones = await prisma.notificacion.findMany({
+    where: { turnoId: id },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, tipo: true, resultado: true, intentos: true, fechaEnvio: true, observacion: true, createdAt: true },
   });
-  if (ocupacion >= CUPOS_POR_HORARIO) {
-    throw new AppError(409, `El horario ${hora} del ${fecha} ya está ocupado`);
+  return { ...t, ...acciones(t, actor, anticipacionMinCancelHoras), notificaciones };
+}
+
+/** Comprobante del turno (A1 de CU-AGE-05: siempre disponible en el panel del cliente). */
+export async function comprobanteDe(id: number, actor: Actor) {
+  await obtenerConAlcance(id, actor);
+  const t = await prisma.turno.findUniqueOrThrow({ where: { id }, include: { cliente: true, vehiculo: true, servicio: true } });
+  return comprobante(t);
+}
+
+/** Alta común a CU-AGE-02 y CU-AGE-07. */
+async function registrar(datos: ReservaInput & { clienteId: number; canal: "WEB" | "TELEFONO" | "PRESENCIAL" }) {
+  const vehiculo = await prisma.vehiculo.findUnique({ where: { id: datos.vehiculoId } });
+  if (!vehiculo || vehiculo.clienteId !== datos.clienteId) {
+    throw new AppError(400, "El vehículo no pertenece al cliente", { campo: "vehiculoId" });
   }
-}
+  if (!vehiculo.activo) throw new AppError(400, "El vehículo está inactivo y no admite nuevas reservas", { campo: "vehiculoId" });
+  const servicio = await prisma.servicio.findUnique({ where: { id: datos.servicioId } });
+  if (!servicio || !servicio.activo) throw new AppError(400, "El servicio no está disponible", { campo: "servicioId" });
+  const precio = await precioVigente(servicio.id);
+  if (precio === null) throw new AppError(400, "El servicio todavía no tiene un precio vigente", { campo: "servicioId" });
 
-async function verificarVehiculoDelCliente(vehiculoId: number, clienteId: number) {
-  const vehiculo = await prisma.vehiculo.findUnique({ where: { id: vehiculoId } });
-  if (!vehiculo) throw new AppError(400, "El vehículo no existe");
-  if (vehiculo.clienteId !== clienteId) {
-    throw new AppError(400, "El vehículo no pertenece a ese cliente");
-  }
-}
-
-/**
- * Los servicios del turno tienen que existir y, como máximo, uno puede ser de lavadero
- * (no tiene sentido un Lavado Básico y un Premium en el mismo turno). Los de lubricentro
- * se combinan libremente. Es regla de negocio: necesita el tipo de cada servicio (la base).
- */
-async function verificarServicios(servicioIds: number[]) {
-  const servicios = await prisma.servicio.findMany({ where: { id: { in: servicioIds } } });
-  if (servicios.length !== servicioIds.length) throw new AppError(400, "Alguno de los servicios no existe");
-  if (servicios.filter((s) => s.tipo === "lavadero").length > 1) {
-    throw new AppError(400, "Solo se puede elegir un servicio de lavadero por turno");
-  }
-}
-
-/** Renglones de la tabla intermedia para un create/update anidado de Prisma. */
-const renglones = (servicioIds: number[]) => servicioIds.map((servicioId) => ({ servicioId }));
-
-/**
- * Reserva. Un CLIENTE siempre reserva para su propia ficha (se ignora el clienteId del body,
- * así no puede sacar turnos a nombre de otro). EMPLEADO/ADMIN indican el cliente.
- */
-export async function create(datos: TurnoCreate, usuario: UsuarioSesion): Promise<TurnoConDetalle> {
-  let clienteId = datos.clienteId;
-  if (usuario.rol === "CLIENTE") {
-    const propio = await prisma.cliente.findUnique({ where: { usuarioId: usuario.id } });
-    if (!propio) throw new AppError(400, "Tu cuenta no tiene una ficha de cliente asociada");
-    clienteId = propio.id;
-  }
-  if (!clienteId) throw new AppError(400, "Indicá el cliente del turno");
-
-  await verificarVehiculoDelCliente(datos.vehiculoId, clienteId);
-  await verificarServicios(datos.servicioIds);
-  await verificarHorarioLibre(datos.fecha, datos.hora);
-
-  const { servicioIds, ...resto } = datos;
-  return prisma.turno.create({
-    data: { ...resto, clienteId, servicios: { create: renglones(servicioIds) } },
-    include: turnoInclude,
-  });
-}
-
-/** Turnos del CLIENTE logueado. */
-export async function misTurnos(usuarioId: number): Promise<TurnoConDetalle[]> {
-  return prisma.turno.findMany({
-    where: { cliente: { usuarioId } },
-    include: turnoInclude,
-    orderBy: [{ fecha: "desc" }, { hora: "desc" }],
-  });
-}
-
-// Edición completa (EMPLEADO / ADMIN): si cambia el horario, se vuelve a verificar
-export async function update(id: number, datos: TurnoUpdate): Promise<TurnoConDetalle | null> {
-  const actual = await prisma.turno.findUnique({ where: { id } });
-  if (!actual) return null;
-
-  const fecha = datos.fecha ?? actual.fecha;
-  const hora = datos.hora ?? actual.hora;
-  if (fecha !== actual.fecha || hora !== actual.hora) await verificarHorarioLibre(fecha, hora, id);
-
-  const clienteId = datos.clienteId ?? actual.clienteId;
-  if (datos.vehiculoId) await verificarVehiculoDelCliente(datos.vehiculoId, clienteId);
-  if (datos.servicioIds) await verificarServicios(datos.servicioIds);
-
-  // Si vienen servicios, reemplazan a los anteriores (se borran los renglones y se crean los nuevos)
-  const { servicioIds, ...resto } = datos;
-  return prisma.turno.update({
-    where: { id },
-    data: { ...resto, ...(servicioIds ? { servicios: { deleteMany: {}, create: renglones(servicioIds) } } : {}) },
-    include: turnoInclude,
-  });
-}
-
-/**
- * Cambio de estado desde la agenda. Al completar un turno con algún servicio de lubricentro,
- * queda registrado el service del vehículo con su kilometraje actual.
- */
-export async function cambiarEstado(id: number, estado: EstadoTurno): Promise<TurnoConDetalle | null> {
-  const actual = await prisma.turno.findUnique({ where: { id }, include: turnoInclude });
-  if (!actual) return null;
-
-  return prisma.$transaction(async (tx) => {
-    const completa = estado === "COMPLETADO" && !actual.stockDescontado;
-    const turno = await tx.turno.update({
-      where: { id },
-      data: { estado, ...(completa ? { stockDescontado: true } : {}) },
-      include: turnoInclude,
+  const turno = await prisma.$transaction(async (tx) => {
+    await validarFranja(tx, { fecha: datos.fecha, hora: datos.hora, duracionMin: servicio.duracionMin, vehiculoId: vehiculo.id });
+    return tx.turno.create({
+      data: {
+        fecha: datos.fecha,
+        hora: datos.hora,
+        duracionMin: servicio.duracionMin,
+        precio, // RN-04 precio pactado
+        canal: datos.canal,
+        observaciones: datos.observaciones ?? null,
+        clienteId: datos.clienteId,
+        vehiculoId: vehiculo.id,
+        servicioId: servicio.id,
+      },
     });
-    if (completa) {
-      // Descuento automático de insumos de cada servicio (una sola vez por turno)
-      for (const { servicio } of turno.servicios) {
-        await descontarPorServicio(tx, servicio.id, `Turno #${turno.id} · ${servicio.nombre}`);
-      }
-      // Si incluye algún servicio de lubricentro, queda registrado el service con el km actual
-      if (turno.servicios.some(({ servicio }) => servicio.tipo === "lubricentro") && turno.vehiculo) {
-        await tx.vehiculo.update({
-          where: { id: turno.vehiculo.id },
-          data: { kmUltimoService: turno.vehiculo.km, fechaUltimoService: new Date() },
-        });
-      }
-    }
-    return turno;
   });
+  await notificarTurno(turno.id, "CONFIRMADO");
+  return prisma.turno.findUniqueOrThrow({ where: { id: turno.id }, include: turnoInclude });
 }
 
-/** Cancelación: el CLIENTE solo puede cancelar los suyos y solo si todavía no empezaron. */
-export async function cancelar(id: number, usuario: UsuarioSesion): Promise<TurnoConDetalle | null> {
-  const turno = await prisma.turno.findUnique({ where: { id }, include: { cliente: true } });
-  if (!turno) return null;
-
-  if (usuario.rol === "CLIENTE") {
-    if (turno.cliente.usuarioId !== usuario.id) {
-      throw new AppError(403, "No tenés permiso para esta operación");
-    }
-    if (turno.estado !== "PENDIENTE" && turno.estado !== "CONFIRMADO") {
-      throw new AppError(409, "Solo se pueden cancelar turnos pendientes o confirmados");
-    }
-  }
-  if (turno.estado === "COMPLETADO") {
-    throw new AppError(409, "No se puede cancelar un turno completado");
-  }
-
-  return prisma.turno.update({ where: { id }, data: { estado: "CANCELADO" }, include: turnoInclude });
+/** CU-AGE-02 Reservar Turno (Cliente). */
+export async function reservar(datos: ReservaInput, actor: Actor) {
+  const clienteId = await clienteDelActor(actor);
+  if (clienteId === null) throw new AppError(403, "La reserva en línea es para clientes. Usá \"Asignar turno\"");
+  const vehiculo = await prisma.vehiculo.findUnique({ where: { id: datos.vehiculoId }, select: { clienteId: true } });
+  if (!vehiculo || vehiculo.clienteId !== clienteId) throw new AppError(403, SIN_PERMISO); // A3
+  return registrar({ ...datos, clienteId, canal: "WEB" });
 }
 
-// 1 sola query: Prisma lanza P2025 si el registro no existe
-export async function remove(id: number): Promise<boolean> {
-  try {
-    await prisma.turno.delete({ where: { id } });
-    return true;
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") return false;
-    throw e;
+/** CU-AGE-07 Asignar Turno Manualmente (Administrador). */
+export async function asignarManual(datos: TurnoManualInput) {
+  return registrar(datos);
+}
+
+function exigirVigente(t: Turno, actor: Actor, anticipacionHoras: number, accion: "cancelar" | "reprogramar") {
+  const a = acciones(t, actor, anticipacionHoras);
+  if (a.fueraDePlazo) {
+    throw new AppError(
+      400,
+      `Solo podés ${accion} con al menos ${anticipacionHoras} h de anticipación. Comunicate con el local para hacerlo`,
+      { codigo: "FUERA_DE_PLAZO" },
+    );
   }
+  if (!a.puedeCancelar) throw new AppError(400, `El turno no se puede ${accion}: ya fue cancelado, realizado o su horario pasó`);
+}
+
+/** CU-AGE-03 Cancelar Turno. */
+export async function cancelar(id: number, motivo: string, actor: Actor) {
+  const t = await obtenerConAlcance(id, actor);
+  const { anticipacionMinCancelHoras } = await configuracion.obtener();
+  exigirVigente(t, actor, anticipacionMinCancelHoras, "cancelar");
+  await prisma.turno.update({
+    where: { id },
+    data: { estado: "CANCELADO", motivoCancelacion: motivo, fechaCancelacion: new Date() },
+  });
+  await notificarTurno(id, "CANCELADO");
+  return findById(id, actor);
+}
+
+/** CU-AGE-04 Reprogramar Turno: mismo turno, nueva fecha y hora. */
+export async function reprogramar(id: number, datos: { fecha: string; hora: string }, actor: Actor) {
+  const t = await obtenerConAlcance(id, actor);
+  const { anticipacionMinCancelHoras } = await configuracion.obtener();
+  exigirVigente(t, actor, anticipacionMinCancelHoras, "reprogramar");
+  if (t.fecha === datos.fecha && t.hora === datos.hora && t.estado === "CONFIRMADO") {
+    throw new AppError(400, "Elegí una franja distinta a la actual", { campo: "hora" }); // A3
+  }
+  await prisma.$transaction(async (tx) => {
+    await validarFranja(tx, { ...datos, duracionMin: t.duracionMin, vehiculoId: t.vehiculoId, excluirTurnoId: id }); // A1
+    await tx.turno.update({
+      where: { id },
+      data: { fecha: datos.fecha, hora: datos.hora, estado: "CONFIRMADO", reprogramado: true, recordatorioEnviado: false },
+    });
+  });
+  await notificarTurno(id, "REPROGRAMADO");
+  return findById(id, actor);
+}
+
+/** El personal marca que el vehículo ingresó al taller (estado "en curso"). */
+export async function iniciar(id: number) {
+  const t = await prisma.turno.findUnique({ where: { id } });
+  if (!t) throw new AppError(404, "Turno no encontrado");
+  if (t.estado !== "CONFIRMADO") throw new AppError(400, "Solo se puede iniciar un turno confirmado");
+  if (t.fecha > hoyAR()) throw new AppError(400, "El turno es de una fecha futura");
+  return prisma.turno.update({ where: { id }, data: { estado: "EN_CURSO" }, include: turnoInclude });
+}
+
+/** Turnos del día para el personal (punto de partida de CU-SER-01). */
+export async function delDia(fecha: string = hoyAR()) {
+  return prisma.turno.findMany({
+    where: { fecha, estado: { in: ["CONFIRMADO", "EN_CURSO", "REALIZADO"] } },
+    include: turnoInclude,
+    orderBy: { hora: "asc" },
+  });
 }

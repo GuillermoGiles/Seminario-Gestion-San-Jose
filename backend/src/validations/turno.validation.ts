@@ -1,49 +1,79 @@
 import { z } from "zod";
-import { HORARIOS } from "../config/negocio";
-import { fechaSchema } from "./common.validation";
+import { fechaSchema, horaSchema, textoOpcional } from "./common.validation";
+
 export { idParamSchema } from "./common.validation";
 
-export const ESTADOS_TURNO = ["PENDIENTE", "CONFIRMADO", "EN_PROCESO", "COMPLETADO", "CANCELADO"] as const;
+const id = (msg: string) => z.number({ message: msg }).int().positive(msg);
 
-const horaSchema = z
-  .string()
-  .trim()
-  .min(1, "La hora es obligatoria")
-  .refine((h) => HORARIOS.includes(h), "Elegí un horario de atención (cada 30 minutos, de 08:00 a 17:30)");
+// CU-AGE-01 Consultar Disponibilidad
+export const disponibilidadQuerySchema = z.object({
+  servicioId: z.coerce.number({ message: "Elegí el servicio" }).int().positive("Elegí el servicio"),
+  fecha: fechaSchema,
+});
 
-export const turnoCreateSchema = z.object({
+export const disponibilidadMesQuerySchema = z.object({
+  servicioId: z.coerce.number({ message: "Elegí el servicio" }).int().positive("Elegí el servicio"),
+  mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "El mes debe tener formato AAAA-MM"),
+});
+
+// CU-AGE-02 Reservar Turno (Cliente)
+export const reservaSchema = z.object({
+  vehiculoId: id("Elegí el vehículo"),
+  servicioId: id("Elegí el servicio"),
   fecha: fechaSchema,
   hora: horaSchema,
-  // Lo exige el service para EMPLEADO/ADMIN. Un CLIENTE siempre reserva para su propia ficha.
-  clienteId: z.number().int().positive("El ID de cliente debe ser un entero positivo").optional(),
-  // Obligatorio al reservar: el taller necesita saber qué auto viene (y el service se registra en él)
-  vehiculoId: z.number({ message: "Elegí el vehículo del turno" }).int().positive("El ID de vehículo debe ser un entero positivo"),
-  // Uno o más servicios. "Como máximo un lavado" necesita el tipo de cada servicio: lo valida el service.
-  servicioIds: z
-    .array(z.number().int().positive("El ID de servicio debe ser un entero positivo"))
-    .min(1, "Elegí al menos un servicio")
-    .max(10, "Demasiados servicios para un turno")
-    .refine((ids) => new Set(ids).size === ids.length, "Hay servicios repetidos"),
-  nota: z.string().trim().max(300, "La nota no puede superar los 300 caracteres").optional(),
+  observaciones: textoOpcional(250),
 });
 
-export const turnoUpdateSchema = turnoCreateSchema.extend({
-  estado: z.enum(ESTADOS_TURNO).optional(),
-}).partial();
-
-export const turnoEstadoSchema = z.object({
-  estado: z.enum(ESTADOS_TURNO, { message: "Estado inválido" }),
+// CU-AGE-07 Asignar Turno Manualmente (Administrador)
+export const turnoManualSchema = reservaSchema.extend({
+  clienteId: id("Elegí el cliente"),
+  canal: z.enum(["TELEFONO", "PRESENCIAL"], { message: "Elegí el canal de contacto" }),
 });
 
-export const turnoQuerySchema = z.object({
-  fecha: fechaSchema.optional(),
-  estado: z.enum(ESTADOS_TURNO).optional(),
+// CU-AGE-03 Cancelar Turno
+export const cancelarSchema = z.object({
+  motivo: z.string({ message: "Indicá el motivo" }).trim().min(3, "Indicá el motivo de la cancelación").max(250, "Máximo 250 caracteres"),
 });
 
-export const disponiblesQuerySchema = z.object({
-  fecha: fechaSchema,
+// CU-AGE-04 Reprogramar Turno
+export const reprogramarSchema = z.object({ fecha: fechaSchema, hora: horaSchema });
+
+// Grilla de turnos (compartida por CU-AGE-03 y CU-AGE-04)
+export const turnoFiltroSchema = z.object({
+  desde: fechaSchema.optional(),
+  hasta: fechaSchema.optional(),
+  estado: z.enum(["CONFIRMADO", "EN_CURSO", "REALIZADO", "CANCELADO", "A_REPROGRAMAR"]).optional(),
+  texto: z.string().trim().max(50).optional(),
+  vehiculoId: z.coerce.number().int().positive().optional(),
 });
 
-export type TurnoCreate = z.infer<typeof turnoCreateSchema>;
-export type TurnoUpdate = z.infer<typeof turnoUpdateSchema>;
-export type EstadoTurnoInput = (typeof ESTADOS_TURNO)[number];
+// CU-AGE-06 Gestionar Agenda · bloqueo de horarios
+export const bloqueoSchema = z
+  .object({
+    fechaDesde: fechaSchema,
+    fechaHasta: fechaSchema,
+    horaDesde: horaSchema.optional().or(z.literal("").transform(() => undefined)),
+    horaHasta: horaSchema.optional().or(z.literal("").transform(() => undefined)),
+    motivo: z.enum(["FERIADO", "MANTENIMIENTO", "OTRO"], { message: "Elegí el motivo" }),
+    descripcion: textoOpcional(100),
+    confirmar: z.boolean().optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.fechaHasta < b.fechaDesde) {
+      ctx.addIssue({ code: "custom", path: ["fechaHasta"], message: "La fecha hasta debe ser igual o posterior a la fecha desde" });
+    }
+    if (!!b.horaDesde !== !!b.horaHasta) {
+      ctx.addIssue({ code: "custom", path: [b.horaDesde ? "horaHasta" : "horaDesde"], message: "Completá ambas horas o dejalas vacías para bloquear el día completo" });
+    }
+    if (b.horaDesde && b.horaHasta && b.horaHasta <= b.horaDesde) {
+      ctx.addIssue({ code: "custom", path: ["horaHasta"], message: "La hora hasta debe ser posterior a la hora desde" });
+    }
+  });
+
+export const semanaQuerySchema = z.object({ desde: fechaSchema });
+
+export type BloqueoInput = Omit<z.infer<typeof bloqueoSchema>, "confirmar">;
+export type ReservaInput = z.infer<typeof reservaSchema>;
+export type TurnoManualInput = z.infer<typeof turnoManualSchema>;
+export type TurnoFiltro = z.infer<typeof turnoFiltroSchema>;

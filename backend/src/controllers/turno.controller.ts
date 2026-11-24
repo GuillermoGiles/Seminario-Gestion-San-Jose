@@ -1,67 +1,76 @@
 import { Request, Response } from "express";
-import type { EstadoTurno } from "@prisma/client";
 import * as turnoService from "../services/turno.service";
+import * as agendaService from "../services/agenda.service";
+import * as notificacionService from "../services/notificacion.service";
 
+const id = (req: Request) => Number(req.params.id);
+const q = <T>(req: Request) => req.query as unknown as T;
+
+// ── Agenda ──
+export async function disponibilidad(req: Request, res: Response) {
+  const { servicioId, fecha } = q<{ servicioId: number; fecha: string }>(req);
+  res.json(await agendaService.disponibilidad(servicioId, fecha));
+}
+
+export async function disponibilidadMes(req: Request, res: Response) {
+  const { servicioId, mes } = q<{ servicioId: number; mes: string }>(req);
+  res.json(await agendaService.disponibilidadMes(servicioId, mes));
+}
+
+export async function semana(req: Request, res: Response) {
+  res.json(await agendaService.semana(q<{ desde: string }>(req).desde));
+}
+
+export async function listarBloqueos(_req: Request, res: Response) {
+  res.json(await agendaService.listarBloqueos());
+}
+
+export async function crearBloqueo(req: Request, res: Response) {
+  res.status(201).json(await agendaService.crearBloqueo(req.body));
+}
+
+export async function eliminarBloqueo(req: Request, res: Response) {
+  await agendaService.eliminarBloqueo(id(req));
+  res.status(204).send();
+}
+
+export async function notificaciones(req: Request, res: Response) {
+  res.json(await notificacionService.listado(q<{ resultado?: never }>(req)));
+}
+
+// ── Turnos ──
 export async function getAll(req: Request, res: Response) {
-  const { fecha, estado } = req.query as { fecha?: string; estado?: EstadoTurno };
-  res.json(await turnoService.findAll({ fecha, estado }));
+  res.json(await turnoService.findAll(q(req), req.usuario!));
+}
+
+export async function delDia(req: Request, res: Response) {
+  res.json(await turnoService.delDia(q<{ fecha?: string }>(req).fecha));
 }
 
 export async function getById(req: Request, res: Response) {
-  const turno = await turnoService.findById(Number(req.params.id));
-  if (!turno) {
-    res.status(404).json({ error: "Turno no encontrado" });
-    return;
-  }
-  res.json(turno);
+  res.json(await turnoService.findById(id(req), req.usuario!));
 }
 
-export async function getDisponibles(req: Request, res: Response) {
-  const { fecha } = req.query as { fecha: string };
-  res.json(await turnoService.disponibles(fecha));
+export async function comprobante(req: Request, res: Response) {
+  res.json(await turnoService.comprobanteDe(id(req), req.usuario!));
 }
 
-export async function getMios(req: Request, res: Response) {
-  res.json(await turnoService.misTurnos(req.usuario!.id));
+export async function reservar(req: Request, res: Response) {
+  res.status(201).json(await turnoService.reservar(req.body, req.usuario!));
 }
 
-export async function create(req: Request, res: Response) {
-  const nuevo = await turnoService.create(req.body, req.usuario!);
-  res.status(201).json(nuevo);
-}
-
-export async function update(req: Request, res: Response) {
-  const actualizado = await turnoService.update(Number(req.params.id), req.body);
-  if (!actualizado) {
-    res.status(404).json({ error: "Turno no encontrado" });
-    return;
-  }
-  res.json(actualizado);
-}
-
-export async function cambiarEstado(req: Request, res: Response) {
-  const turno = await turnoService.cambiarEstado(Number(req.params.id), req.body.estado);
-  if (!turno) {
-    res.status(404).json({ error: "Turno no encontrado" });
-    return;
-  }
-  res.json(turno);
+export async function asignarManual(req: Request, res: Response) {
+  res.status(201).json(await turnoService.asignarManual(req.body));
 }
 
 export async function cancelar(req: Request, res: Response) {
-  const turno = await turnoService.cancelar(Number(req.params.id), req.usuario!);
-  if (!turno) {
-    res.status(404).json({ error: "Turno no encontrado" });
-    return;
-  }
-  res.json(turno);
+  res.json(await turnoService.cancelar(id(req), req.body.motivo, req.usuario!));
 }
 
-export async function remove(req: Request, res: Response) {
-  const ok = await turnoService.remove(Number(req.params.id));
-  if (!ok) {
-    res.status(404).json({ error: "Turno no encontrado" });
-    return;
-  }
-  res.status(204).send();
+export async function reprogramar(req: Request, res: Response) {
+  res.json(await turnoService.reprogramar(id(req), req.body, req.usuario!));
+}
+
+export async function iniciar(req: Request, res: Response) {
+  res.json(await turnoService.iniciar(id(req)));
 }

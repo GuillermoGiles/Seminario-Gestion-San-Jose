@@ -1,69 +1,49 @@
 import { Router } from "express";
+import { z } from "zod";
 import * as turnoController from "../controllers/turno.controller";
-import * as correoController from "../controllers/correo.controller";
 import { validate, validateParams, validateQuery } from "../middleware/validate.middleware";
-import { authenticate, authorize } from "../middleware/auth.middleware";
+import { authenticate, authorize, personal, soloAdmin } from "../middleware/auth.middleware";
+import { fechaSchema } from "../validations/common.validation";
 import {
-  turnoCreateSchema,
-  turnoUpdateSchema,
-  turnoEstadoSchema,
-  turnoQuerySchema,
-  disponiblesQuerySchema,
+  bloqueoSchema,
+  cancelarSchema,
+  disponibilidadMesQuerySchema,
+  disponibilidadQuerySchema,
   idParamSchema,
+  reprogramarSchema,
+  reservaSchema,
+  semanaQuerySchema,
+  turnoFiltroSchema,
+  turnoManualSchema,
 } from "../validations/turno.validation";
 
+// ── /api/agenda ──
+export const agendaRouter = Router();
+agendaRouter.use(authenticate);
+agendaRouter.get("/disponibilidad", validateQuery(disponibilidadQuerySchema), turnoController.disponibilidad); // CU-AGE-01
+agendaRouter.get("/disponibilidad/mes", validateQuery(disponibilidadMesQuerySchema), turnoController.disponibilidadMes);
+agendaRouter.get("/semana", personal, validateQuery(semanaQuerySchema), turnoController.semana); // CU-AGE-06
+agendaRouter.get("/bloqueos", personal, turnoController.listarBloqueos);
+agendaRouter.post("/bloqueos", soloAdmin, validate(bloqueoSchema), turnoController.crearBloqueo);
+agendaRouter.delete("/bloqueos/:id", soloAdmin, validateParams(idParamSchema), turnoController.eliminarBloqueo);
+agendaRouter.get(
+  "/notificaciones",
+  soloAdmin,
+  validateQuery(z.object({ resultado: z.enum(["PENDIENTE", "ENVIADO", "ERROR", "OMITIDO"]).optional() })),
+  turnoController.notificaciones,
+);
+
+// ── /api/turnos ──
 const router = Router();
-
-// Horarios libres de un día: público, para que cualquiera vea cuándo hay lugar.
-// (Va antes de "/:id" para que "disponibles" no se tome como id.)
-router.get("/disponibles", validateQuery(disponiblesQuerySchema), turnoController.getDisponibles);
-
-// Turnos del cliente logueado
-router.get("/mios", authenticate, authorize("CLIENTE"), turnoController.getMios);
-
-// Consulta de agenda operativa (ADMIN y EMPLEADO), filtrable por ?fecha= y ?estado=
-router.get("/", authenticate, authorize("ADMIN", "EMPLEADO"), validateQuery(turnoQuerySchema), turnoController.getAll);
-router.get("/:id", authenticate, authorize("ADMIN", "EMPLEADO"), validateParams(idParamSchema), turnoController.getById);
-
-// Reserva de turnos (ADMIN, EMPLEADO y CLIENTE)
-router.post(
-  "/",
-  authenticate,
-  authorize("ADMIN", "EMPLEADO", "CLIENTE"),
-  validate(turnoCreateSchema),
-  turnoController.create
-);
-
-// Modificación y cambio de estado (ADMIN y EMPLEADO)
-router.put(
-  "/:id",
-  authenticate,
-  authorize("ADMIN", "EMPLEADO"),
-  validateParams(idParamSchema),
-  validate(turnoUpdateSchema),
-  turnoController.update
-);
-router.patch(
-  "/:id/estado",
-  authenticate,
-  authorize("ADMIN", "EMPLEADO"),
-  validateParams(idParamSchema),
-  validate(turnoEstadoSchema),
-  turnoController.cambiarEstado
-);
-
-// Cancelación: el personal cualquiera; el CLIENTE solo los suyos (lo verifica el service)
-router.patch(
-  "/:id/cancelar",
-  authenticate,
-  authorize("ADMIN", "EMPLEADO", "CLIENTE"),
-  validateParams(idParamSchema),
-  turnoController.cancelar
-);
-
-// Recordatorio por e-mail de un turno puntual
-router.post("/:id/recordatorio", authenticate, authorize("ADMIN", "EMPLEADO"), validateParams(idParamSchema), correoController.recordatorioDeTurno);
-
-router.delete("/:id", authenticate, authorize("ADMIN", "EMPLEADO"), validateParams(idParamSchema), turnoController.remove);
+router.use(authenticate);
+router.get("/", validateQuery(turnoFiltroSchema), turnoController.getAll); // grilla CU-AGE-03/04 (RN-01)
+router.get("/hoy", personal, validateQuery(z.object({ fecha: fechaSchema.optional() })), turnoController.delDia);
+router.get("/:id", validateParams(idParamSchema), turnoController.getById);
+router.get("/:id/comprobante", validateParams(idParamSchema), turnoController.comprobante);
+router.post("/", authorize("CLIENTE"), validate(reservaSchema), turnoController.reservar); // CU-AGE-02
+router.post("/manual", soloAdmin, validate(turnoManualSchema), turnoController.asignarManual); // CU-AGE-07
+router.post("/:id/cancelar", authorize("ADMIN", "CLIENTE"), validateParams(idParamSchema), validate(cancelarSchema), turnoController.cancelar);
+router.post("/:id/reprogramar", authorize("ADMIN", "CLIENTE"), validateParams(idParamSchema), validate(reprogramarSchema), turnoController.reprogramar);
+router.post("/:id/iniciar", personal, validateParams(idParamSchema), turnoController.iniciar);
 
 export default router;
