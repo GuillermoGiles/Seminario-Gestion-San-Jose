@@ -19,6 +19,8 @@ const vehiculoParam = z.object({ vehiculoId: z.coerce.number().int().positive() 
 
 // ── /api/servicios (catálogo; lo consultan todos para reservar) ──
 const router = Router();
+// Catálogo público (página de inicio): solo servicios activos con su precio vigente
+router.get("/publicos", c.publicos);
 router.use(authenticate);
 router.get("/", validateQuery(servicioFiltroSchema), c.getAll);
 router.get("/precios", soloAdmin, c.grillaPrecios); // CU-SER-04

@@ -1,18 +1,19 @@
 import { createContext, useContext } from 'react';
-import type { Credenciales, Rol, Usuario } from '../types/sesion';
+import type { Rol, Sesion, Usuario } from '../types';
 
 export interface AuthContextType {
-  usuario: Usuario | null;            // null = nadie logueado
-  cargando: boolean;                  // true mientras averiguamos quién sos (/auth/yo)
-  estaAutenticado: boolean;           // usuario !== null, para leer más cómodo
-  tieneRol: (rol: Rol) => boolean;    // usuario?.rol === rol
-  login: (credenciales: Credenciales) => Promise<Usuario>;
-  logout: () => void;                 // salida voluntaria (botón Salir)
-  salioPorSuCuenta: boolean;          // true después de logout(): las rutas privadas mandan al inicio
+  usuario: Usuario | null; // null = nadie logueado
+  cargando: boolean; // true mientras se averigua quién sos (/auth/yo)
+  estaAutenticado: boolean;
+  tieneRol: (...roles: Rol[]) => boolean;
+  login: (email: string, password: string) => Promise<Usuario>;
+  /** Guarda una sesión ya obtenida (registro, cambio de contraseña). */
+  iniciarSesion: (sesion: Sesion) => void;
+  logout: () => Promise<void>; // CU-AUT-03
+  refrescarUsuario: () => Promise<void>;
+  salioPorSuCuenta: boolean;
 }
 
-// El contexto y el hook viven acá (y no en AuthContext.tsx) para que ese archivo
-// exporte solo el componente Provider, como pide react-refresh.
 export const AuthContext = createContext<AuthContextType | null>(null);
 
 export function useAuth(): AuthContextType {

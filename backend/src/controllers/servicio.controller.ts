@@ -8,6 +8,14 @@ const id = (req: Request) => Number(req.params.id);
 export async function getAll(req: Request, res: Response) {
   res.json(await servicioService.findAll(req.query as never));
 }
+export async function publicos(_req: Request, res: Response) {
+  const servicios = await servicioService.findAll({ activo: true });
+  res.json(
+    servicios
+      .filter((s) => s.precio !== null)
+      .map((s) => ({ id: s.id, nombre: s.nombre, descripcion: s.descripcion, tipo: s.tipo, duracionMin: s.duracionMin, precio: s.precio, incluye: s.incluye.map((i) => i.servicio.nombre) })),
+  );
+}
 export async function getById(req: Request, res: Response) {
   res.json(await servicioService.findById(id(req)));
 }

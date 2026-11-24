@@ -4,54 +4,44 @@ import { FiLogOut } from 'react-icons/fi';
 import { useAuth } from '../../hooks/useAuth';
 import { Marca } from './Marca';
 import { iniciales } from '../../utils/formato';
-import { Sidebar } from './Sidebar';
 
-/**
- * Navegación según la sesión (C20). El personal usa la barra lateral; invitados y
- * clientes, la barra superior. Esconder un link no protege nada: cada ruta tiene su
- * PrivateRoute y la API su 403.
- */
-export function Header() {
-  const { usuario } = useAuth();
-  if (usuario && usuario.rol !== 'CLIENTE') return <Sidebar abierta={false} onNavegar={() => {}} />;
-  return <BarraSuperior />;
-}
-
+/** Barra superior de invitados y clientes. */
 export function BarraSuperior() {
   const { usuario, logout } = useAuth();
   const navigate = useNavigate();
-  // Primero salir de la ruta protegida y después cerrar la sesión: si fuera al revés,
-  // PrivateRoute guardaría esta pantalla como "de dónde venía" y el próximo login volvería acá.
-  const salir = () => {
+  const salir = async () => {
     navigate('/', { replace: true });
-    logout();
+    await logout();
   };
+  const esCliente = usuario?.rol === 'CLIENTE';
 
   return (
-    <Navbar expand="md" className="navbar-sgi" collapseOnSelect>
+    <Navbar expand="lg" className="navbar-sgi no-imprimir" collapseOnSelect>
       <Container>
-        <Marca />
+        <Marca a={esCliente ? '/mi-cuenta' : '/'} />
         <Navbar.Toggle aria-controls="nav-principal" />
         <Navbar.Collapse id="nav-principal" className="justify-content-end">
-          <Nav className="align-items-md-center gap-1">
-            <Nav.Link as={NavLink} to="/servicios" eventKey="servicios">Servicios</Nav.Link>
-            {usuario?.rol === 'CLIENTE' ? (
+          <Nav className="align-items-lg-center gap-1">
+            {esCliente ? (
               <>
-                <Nav.Link as={NavLink} to="/turnos/nuevo" eventKey="reservar">Reservar turno</Nav.Link>
-                <Nav.Link as={NavLink} to="/mi-cuenta" eventKey="mi-cuenta">Mi cuenta</Nav.Link>
-                <div className="usuario-chip ms-md-3 mt-2 mt-md-0">
-                  <div className="text-end d-none d-md-block">
-                    <small>PORTAL DE CLIENTES</small>
-                    <strong>{usuario.nombre}</strong>
-                  </div>
-                  <span className="avatar">{iniciales(usuario.nombre)}</span>
+                <Nav.Link as={NavLink} to="/mi-cuenta" end eventKey="inicio">Inicio</Nav.Link>
+                <Nav.Link as={NavLink} to="/reservar" eventKey="reservar">Reservar turno</Nav.Link>
+                <Nav.Link as={NavLink} to="/mis-turnos" eventKey="turnos">Mis turnos</Nav.Link>
+                <Nav.Link as={NavLink} to="/mis-vehiculos" eventKey="vehiculos">Mis vehículos</Nav.Link>
+                <Nav.Link as={NavLink} to="/mis-datos" eventKey="datos">Mis datos</Nav.Link>
+                <div className="usuario-chip ms-lg-3 mt-2 mt-lg-0">
+                  <Link to="/cambiar-password" className="avatar text-decoration-none" title="Cambiar contraseña">
+                    {iniciales(usuario.nombre, usuario.apellido)}
+                  </Link>
                   <button type="button" className="btn-sgi-ghost" onClick={salir}><FiLogOut /> Salir</button>
                 </div>
               </>
+            ) : usuario ? (
+              <button type="button" className="btn-sgi-ghost" onClick={salir}><FiLogOut /> Salir</button>
             ) : (
               <>
                 <Nav.Link as={NavLink} to="/login" eventKey="login">Ingresar</Nav.Link>
-                <Link to="/registro" className="btn-sgi ms-md-2">Crear cuenta</Link>
+                <Link to="/registro" className="btn-sgi ms-lg-2">Crear cuenta</Link>
               </>
             )}
           </Nav>

@@ -1,4 +1,4 @@
-import type { Rol } from '../types/sesion';
+import type { Rol } from '../types';
 
 /** A dónde va cada rol después de entrar, si no venía de otra pantalla. */
 export function inicioPorRol(rol: Rol): string {

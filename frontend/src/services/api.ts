@@ -15,7 +15,8 @@ export class ApiError extends Error {
   }
 }
 
-const BASE = import.meta.env.VITE_API_URL;
+// En Vercel el frontend y la API comparten dominio: por defecto se usa /api
+const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
 export async function apiFetch<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
   const token = obtenerToken();
@@ -63,3 +64,21 @@ export async function apiFetch<T>(ruta: string, opciones: RequestInit = {}): Pro
   return cuerpo as T;
 }
 
+
+/** Descarga un archivo de la API (ej. CSV de los reportes) con el token de la sesión. */
+export async function descargar(ruta: string, nombre: string): Promise<void> {
+  const token = obtenerToken();
+  const res = await fetch(`${BASE}${ruta}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    const cuerpo = await res.json().catch(() => null);
+    throw new ApiError(res.status, cuerpo?.error ?? `Error ${res.status}`, cuerpo);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

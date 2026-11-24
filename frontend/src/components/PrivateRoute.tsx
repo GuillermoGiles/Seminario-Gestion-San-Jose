@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import { useAuth } from '../hooks/useAuth';
-import type { Rol } from '../types/sesion';
+import type { Rol } from '../types';
 
 type PrivateRouteProps = {
   /** Rol (o lista de roles) habilitados. Si se omite, alcanza con estar logueado. */

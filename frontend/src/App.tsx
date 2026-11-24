@@ -3,72 +3,109 @@ import { Layout } from './components/Layout/Layout';
 import { PrivateRoute } from './components/PrivateRoute';
 import { AuthProvider } from './context/AuthContext';
 import { Home } from './pages/Home';
-import { Login } from './pages/Login';
-import { Registro } from './pages/Registro';
-import { Servicios } from './pages/Servicios';
-import { SinPermiso } from './pages/SinPermiso';
-import { NoEncontrada } from './pages/NoEncontrada';
-import { AltaTurno } from './pages/AltaTurno';
-import { MiCuenta } from './pages/MiCuenta';
-import { Agenda } from './pages/Agenda';
-import { Clientes } from './pages/Clientes';
-import { ClienteNuevo } from './pages/ClienteNuevo';
-import { ClienteDetalle } from './pages/ClienteDetalle';
-import { VehiculosPage } from './pages/VehiculosPage';
-import { VehiculoNuevo } from './pages/VehiculoNuevo';
-import { VehiculoDetalle } from './pages/VehiculoDetalle';
-import { AltaLavado } from './pages/AltaLavado';
-import { PanelGestion } from './pages/PanelGestion';
-import { ServicioForm } from './pages/ServicioForm';
-import { Usuarios } from './pages/Usuarios';
-import { AltaUsuario } from './pages/AltaUsuario';
-import { Insumos } from './pages/Insumos';
-import { Correos } from './pages/Correos';
+import { NoEncontrada, SinPermiso } from './pages/Errores';
+// M1 Autenticación y usuarios
+import { Login } from './pages/auth/Login';
+import { Registro } from './pages/auth/Registro';
+import { Recuperar } from './pages/auth/Recuperar';
+import { CambiarPassword } from './pages/auth/CambiarPassword';
+import { Usuarios } from './pages/admin/Usuarios';
+// M2 Clientes y vehículos
+import { Clientes } from './pages/clientes/Clientes';
+import { ClienteForm } from './pages/clientes/ClienteForm';
+import { ClienteDetalle } from './pages/clientes/ClienteDetalle';
+import { Vehiculos } from './pages/vehiculos/Vehiculos';
+import { VehiculoForm } from './pages/vehiculos/VehiculoForm';
+import { FichaVehiculo } from './pages/vehiculos/FichaVehiculo';
+import { Historial } from './pages/vehiculos/Historial';
+// M3 Agenda y turnos
+import { Agenda } from './pages/turnos/Agenda';
+import { Turnos } from './pages/turnos/Turnos';
+import { NuevoTurno } from './pages/turnos/NuevoTurno';
+import { TurnoDetalle } from './pages/turnos/TurnoDetalle';
+import { Reprogramar } from './pages/turnos/Reprogramar';
+import { Comprobante } from './pages/turnos/Comprobante';
+import { Notificaciones } from './pages/admin/Notificaciones';
+// M4 Servicios y stock
+import { RegistrarServicio } from './pages/servicios/RegistrarServicio';
+import { Stock } from './pages/servicios/Stock';
+import { Catalogo } from './pages/servicios/Catalogo';
+import { ServicioForm } from './pages/servicios/ServicioForm';
+import { Precios } from './pages/servicios/Precios';
+// M5 Reportes y configuración
+import { Panel } from './pages/reportes/Panel';
+import { ReporteTurnos } from './pages/reportes/ReporteTurnos';
+import { Ocupacion } from './pages/reportes/Ocupacion';
+import { ReporteStock } from './pages/reportes/ReporteStock';
+import { Configuracion } from './pages/admin/Configuracion';
+// Portal del cliente
+import { MiCuenta } from './pages/cliente/MiCuenta';
 
-// Las barreras replican la Matriz de Permisos (Documentación/05 - Diseño de API).
+/** Las barreras replican la matriz de permisos por rol (RN-01); la API valida igual con 401/403. */
 function App() {
   return (
     <AuthProvider>
       <Layout>
         <Routes>
-          {/* ---------- Públicas: sin login ---------- */}
+          {/* Públicas */}
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/registro" element={<Registro />} />
-          <Route path="/servicios" element={<Servicios />} />
+          <Route path="/recuperar" element={<Recuperar />} />
           <Route path="/sin-permiso" element={<SinPermiso />} />
 
-          {/* ---------- Logueado, cualquier rol ---------- */}
+          {/* Cualquier usuario autenticado */}
           <Route element={<PrivateRoute />}>
-            <Route path="/turnos/nuevo" element={<AltaTurno />} />
+            <Route path="/cambiar-password" element={<CambiarPassword />} />
+            <Route path="/vehiculos/:id" element={<FichaVehiculo />} />
+            <Route path="/vehiculos/:id/historial" element={<Historial />} />
+            <Route path="/turnos/:id" element={<TurnoDetalle />} />
+            <Route path="/turnos/:id/comprobante" element={<Comprobante />} />
           </Route>
 
-          {/* ---------- Portal del cliente ---------- */}
+          {/* Cliente */}
           <Route element={<PrivateRoute rol="CLIENTE" />}>
             <Route path="/mi-cuenta" element={<MiCuenta />} />
+            <Route path="/mis-datos" element={<ClienteForm />} />
+            <Route path="/mis-vehiculos" element={<Vehiculos />} />
+            <Route path="/mis-turnos" element={<Turnos />} />
+            <Route path="/reservar" element={<NuevoTurno modo="cliente" />} />
           </Route>
 
-          {/* ---------- Operativas: EMPLEADO o ADMIN ---------- */}
+          {/* Cliente y Administrador */}
+          <Route element={<PrivateRoute rol={['CLIENTE', 'ADMIN']} />}>
+            <Route path="/vehiculos/nuevo" element={<VehiculoForm />} />
+            <Route path="/vehiculos/:id/editar" element={<VehiculoForm />} />
+            <Route path="/turnos/:id/reprogramar" element={<Reprogramar />} />
+          </Route>
+
+          {/* Personal: Empleado y Administrador */}
           <Route element={<PrivateRoute rol={['EMPLEADO', 'ADMIN']} />}>
             <Route path="/agenda" element={<Agenda />} />
+            <Route path="/turnos" element={<Turnos />} />
             <Route path="/clientes" element={<Clientes />} />
-            <Route path="/clientes/nuevo" element={<ClienteNuevo />} />
             <Route path="/clientes/:id" element={<ClienteDetalle />} />
-            <Route path="/vehiculos" element={<VehiculosPage />} />
-            <Route path="/vehiculos/nuevo" element={<VehiculoNuevo />} />
-            <Route path="/vehiculos/:id" element={<VehiculoDetalle />} />
-            <Route path="/lavados/nuevo" element={<AltaLavado />} />
-            <Route path="/insumos" element={<Insumos />} />
+            <Route path="/vehiculos" element={<Vehiculos />} />
+            <Route path="/servicios-realizados/nuevo" element={<RegistrarServicio />} />
+            <Route path="/stock" element={<Stock />} />
           </Route>
 
-          {/* ---------- Administración: solo ADMIN ---------- */}
+          {/* Administrador */}
           <Route element={<PrivateRoute rol="ADMIN" />}>
-            <Route path="/panel" element={<PanelGestion />} />
-            <Route path="/servicios/nuevo" element={<ServicioForm />} />
-            <Route path="/servicios/:id/editar" element={<ServicioForm />} />
+            <Route path="/panel" element={<Panel />} />
+            <Route path="/turnos/asignar" element={<NuevoTurno modo="admin" />} />
+            <Route path="/clientes/nuevo" element={<ClienteForm />} />
+            <Route path="/clientes/:id/editar" element={<ClienteForm />} />
+            <Route path="/catalogo" element={<Catalogo />} />
+            <Route path="/catalogo/nuevo" element={<ServicioForm />} />
+            <Route path="/catalogo/:id/editar" element={<ServicioForm />} />
+            <Route path="/precios" element={<Precios />} />
+            <Route path="/reportes/turnos" element={<ReporteTurnos />} />
+            <Route path="/reportes/ocupacion" element={<Ocupacion />} />
+            <Route path="/reportes/stock" element={<ReporteStock />} />
             <Route path="/usuarios" element={<Usuarios />} />
-            <Route path="/usuarios/nuevo" element={<AltaUsuario />} />
-            <Route path="/correos" element={<Correos />} />
+            <Route path="/notificaciones" element={<Notificaciones />} />
+            <Route path="/configuracion" element={<Configuracion />} />
           </Route>
 
           <Route path="*" element={<NoEncontrada />} />
