@@ -6,25 +6,19 @@ datasource db {
   provider = "postgresql"
 }
 
-// ─────────────────────────────────────────────────────────────
-// Relaciones y onDelete (C17: "decidido a conciencia, no por default")
+// ─────────────────────────────────────────────────────────────────────────────
+// Modelo de datos del Sistema de Gestión Integral "San José".
+// Sigue el Diagrama Entidad-Relación de la Actividad N.º 6 (sección 5.1):
+//   USUARIO (Administrador / Empleado / Cliente) · CLIENTE · VEHICULO · TURNO ·
+//   SERVICIO · DETALLE_SERVICIO · INSUMO · MOVIMIENTO_STOCK
+// más las tablas de soporte que piden los casos de uso:
+//   PrecioServicio (CU-SER-04 historial de precios), ComboServicio (CU-SER-03),
+//   Bloqueo (CU-AGE-06), Notificacion (CU-AGE-05), CodigoRecuperacion (CU-AUT-04),
+//   Configuracion + HorarioAtencion (CU-REP-05).
 //
-//  Usuario 1 ── 0..1 Cliente   onDelete: SetNull  → si se borra la cuenta, la ficha
-//                                                   del cliente y su historial quedan.
-//  Cliente 1 ── N Vehiculo     onDelete: Cascade  → un vehículo no tiene sentido sin
-//                                                   su titular (pero ver Turno abajo).
-//  Cliente 1 ── N Turno        onDelete: Restrict → no se borra un cliente con turnos:
-//                                                   se perdería el historial.
-//  Vehiculo 1 ── N Turno       onDelete: SetNull  → el turno queda en el historial
-//                                                   aunque se dé de baja el auto.
-//  Turno N ── M Servicio       vía TurnoServicio (ver el modelo, más abajo).
-//  Vehiculo 1 ── N Lavado      onDelete: Restrict → los lavados son la caja del día.
-//  Servicio 1 ── N Lavado      onDelete: Restrict → idem.
-//  Usuario  1 ── N Lavado      onDelete: Restrict → queda registrado quién lo hizo.
-//
-// Combinado: borrar un cliente sin turnos borra sus vehículos (Cascade); si tiene
-// turnos, Postgres frena todo (Restrict) y la API responde 409.
-// ─────────────────────────────────────────────────────────────
+// RN-03 Baja lógica: los registros con historial nunca se borran físicamente;
+// se marcan inactivos (Usuario.activo, Vehiculo.activo, Servicio.activo, Insumo.activo).
+// ─────────────────────────────────────────────────────────────────────────────
 
 enum Rol {
   ADMIN
@@ -32,31 +26,128 @@ enum Rol {
   CLIENTE
 }
 
+/// Estados de turno (Act. 6, 4.0.2): confirmado, en curso, realizado, cancelado.
+/// A_REPROGRAMAR lo usa CU-AGE-06 A1 cuando un bloqueo de agenda cae sobre un turno.
 enum EstadoTurno {
-  PENDIENTE
   CONFIRMADO
-  EN_PROCESO
-  COMPLETADO
+  EN_CURSO
+  REALIZADO
   CANCELADO
+  A_REPROGRAMAR
 }
 
-model Usuario {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
-  nombre       String
-  passwordHash String
-  rol          Rol      @default(CLIENTE)
-  createdAt    DateTime @default(now())
-  cliente      Cliente?
-  lavados      Lavado[]
+enum CanalTurno {
+  WEB
+  TELEFONO
+  PRESENCIAL
 }
+
+enum TipoVehiculo {
+  AUTO
+  CAMIONETA
+  UTILITARIO
+  MOTO
+  OTRO
+}
+
+enum MotivoBajaVehiculo {
+  VENDIDO
+  BAJA_DEFINITIVA
+  ERROR_DE_CARGA
+  OTRO
+}
+
+enum TipoServicio {
+  SERVICIO
+  COMBO
+}
+
+enum UnidadInsumo {
+  L
+  UNIDAD
+  KG
+}
+
+enum TipoMovimiento {
+  INGRESO
+  EGRESO
+  AJUSTE
+}
+
+enum MotivoAjuste {
+  INVENTARIO_FISICO
+  MERMA
+  CORRECCION
+}
+
+enum MotivoBloqueo {
+  FERIADO
+  MANTENIMIENTO
+  OTRO
+}
+
+enum TipoNotificacion {
+  CONFIRMADO
+  REPROGRAMADO
+  CANCELADO
+  A_REPROGRAMAR
+  RECORDATORIO
+  RECUPERACION
+}
+
+enum ResultadoEnvio {
+  PENDIENTE
+  ENVIADO
+  ERROR
+  OMITIDO
+}
+
+// ───────────────────────────── Módulo 1 · Usuarios ─────────────────────────────
+
+model Usuario {
+  id                      Int       @id @default(autoincrement())
+  nombre                  String
+  apellido                String
+  email                   String    @unique
+  passwordHash            String
+  rol                     Rol       @default(CLIENTE)
+  legajo                  String?   @unique // obligatorio para EMPLEADO (CU-AUT-05)
+  activo                  Boolean   @default(true)
+  debeCambiarPassword     Boolean   @default(false) // contraseña temporal (CU-AUT-05)
+  intentosFallidos        Int       @default(0) // RN-05
+  bloqueadoHasta          DateTime?
+  intentosCodigo          Int       @default(0) // CU-AUT-04 A2
+  recuperacionBloqueadaHasta DateTime?
+  versionSesion           Int       @default(0) // CU-AUT-03: al cerrar sesión se invalida el token
+  createdAt               DateTime  @default(now())
+
+  cliente     Cliente?
+  servicios   DetalleServicio[] // "Realizado por"
+  movimientos MovimientoStock[]
+  codigos     CodigoRecuperacion[]
+  precios     PrecioServicio[]
+}
+
+/// RN-06: código de 6 dígitos, vigencia 15 minutos, un solo uso. Se guarda hasheado.
+model CodigoRecuperacion {
+  id         Int      @id @default(autoincrement())
+  usuarioId  Int
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  codigoHash String
+  expiraEn   DateTime
+  usado      Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+// ─────────────────────── Módulo 2 · Clientes y vehículos ───────────────────────
 
 model Cliente {
   id        Int        @id @default(autoincrement())
   nombre    String
-  dni       String?    @unique // búsqueda rápida por DNI (Visión y Alcance 5.1)
+  apellido  String
+  dni       String     @unique
   telefono  String
-  email     String?    @unique
+  email     String
   createdAt DateTime   @default(now())
   usuarioId Int?       @unique
   usuario   Usuario?   @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
@@ -65,132 +156,243 @@ model Cliente {
 }
 
 model Vehiculo {
-  id                 Int       @id @default(autoincrement())
-  patente            String    @unique // normalizada: sin espacios ni guiones, en mayúsculas
-  marca              String
-  modelo             String
-  anio               Int?
-  km                 Int       @default(0)
-  kmUltimoService    Int?
-  fechaUltimoService DateTime?
-  createdAt          DateTime  @default(now())
-  clienteId          Int
-  cliente            Cliente   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
-  turnos             Turno[]
-  lavados            Lavado[]
+  id                  Int                 @id @default(autoincrement())
+  patente             String              @unique // V-05, normalizada: AB123CD
+  marca               String
+  modelo              String
+  anio                Int
+  tipo                TipoVehiculo
+  km                  Int                 @default(0) // kilometraje actual
+  observaciones       String?
+  activo              Boolean             @default(true)
+  motivoBaja          MotivoBajaVehiculo?
+  observacionBaja     String?
+  fechaBaja           DateTime?
+  // Próximo service preventivo (lo calcula CU-SER-01 con los intervalos del aceite/filtro)
+  kmProximoService    Int?
+  fechaProximoService String? // AAAA-MM-DD
+  createdAt           DateTime            @default(now())
+  clienteId           Int
+  cliente             Cliente             @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  turnos              Turno[]
+  servicios           DetalleServicio[]
 }
 
-model Servicio {
-  id      Int              @id @default(autoincrement())
-  nombre  String
-  precio  Float
-  desc    String
-  tipo    String // "lavadero" | "lubricentro"
-  turnos  TurnoServicio[]
-  lavados Lavado[]
-  insumos ServicioInsumo[] // "receta": qué insumos consume cada vez que se hace
-}
+// ──────────────────────────── Módulo 3 · Agenda ────────────────────────────
 
 model Turno {
-  id                  Int         @id @default(autoincrement())
-  fecha               String // "YYYY-MM-DD"
-  hora                String // "HH:MM", uno de los horarios de atención
-  estado              EstadoTurno @default(PENDIENTE)
-  nota                String?
-  createdAt           DateTime    @default(now())
+  id                  Int            @id @default(autoincrement())
+  fecha               String // AAAA-MM-DD
+  hora                String // HH:mm
+  duracionMin         Int // foto de la duración del servicio al reservar
+  estado              EstadoTurno    @default(CONFIRMADO)
+  precio              Decimal        @db.Decimal(10, 2) // RN-04 precio pactado
+  canal               CanalTurno     @default(WEB)
+  observaciones       String?
+  motivoCancelacion   String?
+  fechaCancelacion    DateTime?
+  reprogramado        Boolean        @default(false)
+  recordatorioEnviado Boolean        @default(false)
+  createdAt           DateTime       @default(now())
   clienteId           Int
-  cliente             Cliente     @relation(fields: [clienteId], references: [id], onDelete: Restrict)
-  vehiculoId          Int?
-  vehiculo            Vehiculo?   @relation(fields: [vehiculoId], references: [id], onDelete: SetNull)
-  servicios           TurnoServicio[] // N:M explícita: un turno puede incluir varios servicios
-  stockDescontado     Boolean     @default(false) // evita descontar dos veces si se re-completa
-  recordatorioEnviado Boolean     @default(false) // el recordatorio automático sale una sola vez
-  correos             Correo[]
+  cliente             Cliente        @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  vehiculoId          Int
+  vehiculo            Vehiculo       @relation(fields: [vehiculoId], references: [id], onDelete: Restrict)
+  servicioId          Int
+  servicio            Servicio       @relation(fields: [servicioId], references: [id], onDelete: Restrict)
+  detalle             DetalleServicio?
+  notificaciones      Notificacion[]
+
+  @@index([fecha])
 }
 
-// N:M explícita Turno ↔ Servicio. Explícita (y no implícita) para poder decidir el onDelete:
-//  Turno    1 ── N TurnoServicio  onDelete: Cascade  → si se borra el turno, se van sus renglones.
-//  Servicio 1 ── N TurnoServicio  onDelete: Restrict → no se borra un servicio que figura en
-//                                                      algún turno (se perdería el historial).
-// Regla de negocio (en el service): como máximo un servicio de tipo "lavadero" por turno.
-model TurnoServicio {
-  turnoId    Int
-  turno      Turno    @relation(fields: [turnoId], references: [id], onDelete: Cascade)
+/// CU-AGE-06: franjas bloqueadas (feriados, mantenimiento). Sin horas = día completo.
+model Bloqueo {
+  id          Int           @id @default(autoincrement())
+  fechaDesde  String
+  fechaHasta  String
+  horaDesde   String?
+  horaHasta   String?
+  motivo      MotivoBloqueo
+  descripcion String?
+  createdAt   DateTime      @default(now())
+}
+
+/// CU-AGE-05: registro de cada envío (idTurno, tipo, fechaEnvio, resultado, intentos).
+model Notificacion {
+  id              Int              @id @default(autoincrement())
+  tipo            TipoNotificacion
+  destinatario    String?
+  asunto          String
+  cuerpo          String
+  resultado       ResultadoEnvio   @default(PENDIENTE)
+  intentos        Int              @default(0)
+  proximoIntento  DateTime?
+  observacion     String?
+  fechaEnvio      DateTime?
+  createdAt       DateTime         @default(now())
+  turnoId         Int?
+  turno           Turno?           @relation(fields: [turnoId], references: [id], onDelete: SetNull)
+}
+
+// ─────────────────────── Módulo 4 · Servicios e historial ───────────────────────
+
+model Servicio {
+  id           Int              @id @default(autoincrement())
+  nombre       String           @unique
+  descripcion  String?
+  tipo         TipoServicio     @default(SERVICIO)
+  duracionMin  Int
+  activo       Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  precios      PrecioServicio[]
+  incluye      ComboServicio[]  @relation("combo") // si es combo: los servicios que lo forman
+  enCombos     ComboServicio[]  @relation("componente")
+  insumos      ServicioInsumo[] // insumos habituales (sugerencia en CU-SER-01)
+  turnos       Turno[]
+  realizados   DetalleServicioItem[]
+}
+
+/// CU-SER-04: historial de precios con fecha de vigencia. El vigente es el de
+/// mayor "vigenteDesde" que ya empezó.
+model PrecioServicio {
+  id           Int      @id @default(autoincrement())
+  servicioId   Int
+  servicio     Servicio @relation(fields: [servicioId], references: [id], onDelete: Cascade)
+  precio       Decimal  @db.Decimal(10, 2)
+  vigenteDesde String // AAAA-MM-DD
+  createdAt    DateTime @default(now())
+  usuarioId    Int?
+  usuario      Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([servicioId, vigenteDesde])
+}
+
+model ComboServicio {
+  comboId    Int
+  combo      Servicio @relation("combo", fields: [comboId], references: [id], onDelete: Cascade)
   servicioId Int
-  servicio   Servicio @relation(fields: [servicioId], references: [id], onDelete: Restrict)
+  servicio   Servicio @relation("componente", fields: [servicioId], references: [id], onDelete: Restrict)
 
-  @@id([turnoId, servicioId])
-}
-
-// Lavado "en el momento": el auto llega sin turno y se registra al ingresar.
-// precio es una foto del precio del servicio en ese momento (los precios cambian).
-model Lavado {
-  id            Int      @id @default(autoincrement())
-  fecha         DateTime @default(now())
-  precio        Float
-  observaciones String?
-  vehiculoId    Int
-  vehiculo      Vehiculo @relation(fields: [vehiculoId], references: [id], onDelete: Restrict)
-  servicioId    Int
-  servicio      Servicio @relation(fields: [servicioId], references: [id], onDelete: Restrict)
-  empleadoId    Int
-  empleado      Usuario  @relation(fields: [empleadoId], references: [id], onDelete: Restrict)
-}
-
-// ─────────────────────────────────────────────────────────────
-// Control de insumos (Visión y Alcance 5.1)
-//  Insumo 1 ── N ServicioInsumo  onDelete: Cascade  → si se borra un insumo, sale de las recetas.
-//  Servicio 1 ── N ServicioInsumo onDelete: Cascade  → la receta es parte del servicio.
-//  Insumo 1 ── N MovimientoStock onDelete: Cascade  → el historial es del insumo.
-// ─────────────────────────────────────────────────────────────
-
-model Insumo {
-  id          Int               @id @default(autoincrement())
-  nombre      String            @unique
-  unidad      String // "litros" | "unidades"
-  stock       Float             @default(0)
-  stockMinimo Float             @default(0)
-  createdAt   DateTime          @default(now())
-  servicios   ServicioInsumo[]
-  movimientos MovimientoStock[]
+  @@id([comboId, servicioId])
 }
 
 model ServicioInsumo {
   servicioId Int
   servicio   Servicio @relation(fields: [servicioId], references: [id], onDelete: Cascade)
   insumoId   Int
-  insumo     Insumo   @relation(fields: [insumoId], references: [id], onDelete: Cascade)
-  cantidad   Float
+  insumo     Insumo   @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+  cantidad   Decimal  @db.Decimal(8, 2)
 
   @@id([servicioId, insumoId])
 }
 
+/// DETALLE_SERVICIO: registro técnico de cada intervención (CU-SER-01).
+/// Vincula Vehículo + Servicio(s) + Empleado + Insumos.
+model DetalleServicio {
+  id                  Int                   @id @default(autoincrement())
+  fechaRealizacion    String // AAAA-MM-DD
+  kmAlMomento         Int
+  observaciones       String?
+  total               Decimal               @db.Decimal(10, 2)
+  kmProximoService    Int?
+  fechaProximoService String?
+  createdAt           DateTime              @default(now())
+  vehiculoId          Int
+  vehiculo            Vehiculo              @relation(fields: [vehiculoId], references: [id], onDelete: Restrict)
+  empleadoId          Int
+  empleado            Usuario               @relation(fields: [empleadoId], references: [id], onDelete: Restrict)
+  turnoId             Int?                  @unique
+  turno               Turno?                @relation(fields: [turnoId], references: [id], onDelete: SetNull)
+  items               DetalleServicioItem[]
+  insumos             DetalleInsumo[]
+  movimientos         MovimientoStock[]
+}
+
+model DetalleServicioItem {
+  detalleId  Int
+  detalle    DetalleServicio @relation(fields: [detalleId], references: [id], onDelete: Cascade)
+  servicioId Int
+  servicio   Servicio        @relation(fields: [servicioId], references: [id], onDelete: Restrict)
+  precio     Decimal         @db.Decimal(10, 2)
+
+  @@id([detalleId, servicioId])
+}
+
+model DetalleInsumo {
+  detalleId                Int
+  detalle                  DetalleServicio @relation(fields: [detalleId], references: [id], onDelete: Cascade)
+  insumoId                 Int
+  insumo                   Insumo          @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+  cantidad                 Decimal         @db.Decimal(8, 2)
+  pendienteRegularizacion  Boolean         @default(false)
+
+  @@id([detalleId, insumoId])
+}
+
+model Insumo {
+  id             Int               @id @default(autoincrement())
+  nombre         String
+  marca          String            @default("")
+  unidad         UnidadInsumo
+  stockActual    Decimal           @default(0) @db.Decimal(10, 2)
+  umbralMinimo   Decimal           @default(0) @db.Decimal(10, 2)
+  // Intervalo del próximo service que define este insumo (aceites y filtros).
+  // Alcance (Act. 2): "intervalos configurables según el tipo de aceite o filtro".
+  intervaloKm    Int?
+  intervaloMeses Int?
+  activo         Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  servicios      ServicioInsumo[]
+  usos           DetalleInsumo[]
+  movimientos    MovimientoStock[]
+
+  @@unique([nombre, marca])
+}
+
 model MovimientoStock {
-  id       Int      @id @default(autoincrement())
-  insumoId Int
-  insumo   Insumo   @relation(fields: [insumoId], references: [id], onDelete: Cascade)
-  cantidad Float // positivo = carga, negativo = consumo
-  motivo   String
-  fecha    DateTime @default(now())
+  id              Int              @id @default(autoincrement())
+  tipo            TipoMovimiento
+  cantidad        Decimal          @db.Decimal(10, 2) // con signo: + ingreso, - egreso
+  stockResultante Decimal          @db.Decimal(10, 2)
+  motivoAjuste    MotivoAjuste?
+  observacion     String?
+  proveedor       String?
+  remito          String?
+  costoUnitario   Decimal?         @db.Decimal(10, 2)
+  fecha           DateTime         @default(now())
+  fechaIngreso    String? // CU-SER-07 (AAAA-MM-DD)
+  insumoId        Int
+  insumo          Insumo           @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+  detalleId       Int?
+  detalle         DetalleServicio? @relation(fields: [detalleId], references: [id], onDelete: SetNull)
+  usuarioId       Int?
+  usuario         Usuario?         @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([insumoId, fecha])
 }
 
-// Recordatorios por e-mail (Visión y Alcance 5.1). Si no hay SMTP configurado
-// el envío queda SIMULADO: se registra igual, para poder mostrarlo.
-//  Turno 1 ── N Correo  onDelete: SetNull → el registro del envío queda aunque se borre el turno.
-enum EstadoCorreo {
-  ENVIADO
-  SIMULADO
-  FALLIDO
+// ─────────────────────── Módulo 5 · Configuración general ───────────────────────
+
+/// CU-REP-05. Fila única (id = 1).
+model Configuracion {
+  id                        Int    @id @default(1)
+  nombre                    String
+  direccion                 String
+  telefono                  String
+  emailContacto             String?
+  capacidad                 Int    @default(2) // vehículos en simultáneo
+  intervaloMin              Int    @default(30) // 15, 30 o 60
+  anticipacionMaxDias       Int    @default(60)
+  anticipacionMinCancelHoras Int   @default(48) // RN-02
+  inactividadMin            Int    @default(30) // RN-07
+  intentosLogin             Int    @default(5) // RN-05
+  minutosBloqueo            Int    @default(15) // RN-05
 }
 
-model Correo {
-  id           Int          @id @default(autoincrement())
-  destinatario String
-  asunto       String
-  cuerpo       String
-  estado       EstadoCorreo
-  error        String?
-  createdAt    DateTime     @default(now())
-  turnoId      Int?
-  turno        Turno?       @relation(fields: [turnoId], references: [id], onDelete: SetNull)
+model HorarioAtencion {
+  diaSemana Int     @id // 0 = domingo … 6 = sábado
+  abre      String? // HH:mm
+  cierra    String?
+  cerrado   Boolean @default(false)
 }

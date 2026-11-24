@@ -1,41 +1,51 @@
 import { z } from "zod";
-import { normalizarPatente, PATENTE_REGEX } from "../utils/patente";
+import { anioSchema, boolQuery, kmSchema, patenteSchema, textoOpcional } from "./common.validation";
+
 export { idParamSchema } from "./common.validation";
 
-const anioMaximo = new Date().getFullYear() + 1;
+const tipoSchema = z.enum(["AUTO", "CAMIONETA", "UTILITARIO", "MOTO", "OTRO"], { message: "Elegí el tipo de vehículo" });
 
-// "ab 123-cd" → "AB123CD", y después se valida el formato argentino
-export const patenteSchema = z
-  .string()
-  .trim()
-  .min(6, "La patente debe tener al menos 6 caracteres")
-  .max(10, "La patente es demasiado larga")
-  .transform(normalizarPatente)
-  .refine((p) => PATENTE_REGEX.test(p), "La patente debe ser AAA123 o AA123BB");
+// CU-CLI-02 Registrar Vehículo · especificación de datos
+const datosTecnicos = {
+  marca: z.string({ message: "La marca es obligatoria" }).trim().min(2, "La marca debe tener entre 2 y 30 caracteres").max(30, "La marca debe tener entre 2 y 30 caracteres"),
+  modelo: z.string({ message: "El modelo es obligatorio" }).trim().min(1, "El modelo es obligatorio").max(40, "El modelo no puede superar los 40 caracteres"),
+  anio: anioSchema,
+  tipo: tipoSchema,
+  km: kmSchema,
+  observaciones: textoOpcional(250),
+};
 
-// Sin .default(): si no, un PUT parcial pisaría km con 0
-export const vehiculoDatosSchema = z.object({
+export const vehiculoCreateSchema = z.object({
   patente: patenteSchema,
-  marca: z.string().trim().min(1, "La marca es obligatoria").max(50),
-  modelo: z.string().trim().min(1, "El modelo es obligatorio").max(80),
-  anio: z.number().int().min(1950, "Año inválido").max(anioMaximo, "Año inválido").optional(),
-  km: z.number().int().min(0, "Los km no pueden ser negativos").optional(),
+  clienteId: z.number({ message: "Indicá el propietario" }).int().positive().optional(), // un CLIENTE siempre carga a su nombre
+  ...datosTecnicos,
 });
 
-// clienteId lo exige el service para EMPLEADO/ADMIN; un CLIENTE siempre carga a su nombre
-export const vehiculoCreateSchema = vehiculoDatosSchema.extend({
-  clienteId: z.number().int().positive("El ID de cliente debe ser un entero positivo").optional(),
+// CU-CLI-03: la patente es de solo lectura (es la clave). A3: km menor al actual pide confirmación.
+export const vehiculoUpdateSchema = z.object({ ...datosTecnicos, confirmar: z.boolean().optional() });
+
+// CU-CLI-06 Desactivar Vehículo
+export const vehiculoBajaSchema = z
+  .object({
+    motivo: z.enum(["VENDIDO", "BAJA_DEFINITIVA", "ERROR_DE_CARGA", "OTRO"], { message: "Elegí el motivo de la baja" }),
+    observacion: textoOpcional(250),
+    confirmar: z.boolean().optional(),
+  })
+  .refine((d) => d.motivo !== "OTRO" || !!d.observacion, {
+    path: ["observacion"],
+    message: "La observación es obligatoria cuando el motivo es \"Otro\"",
+  });
+
+export const vehiculoFiltroSchema = z.object({
+  texto: z.string().trim().max(50).optional(),
+  activo: boolQuery,
+  clienteId: z.coerce.number().int().positive().optional(),
 });
 
-export const vehiculoUpdateSchema = vehiculoCreateSchema.partial();
-
-export const registrarServiceSchema = z.object({
-  km: z.number().int().min(0, "Los km no pueden ser negativos"),
-});
-
-export const vehiculoQuerySchema = z.object({
-  q: z.string().trim().max(50).optional(),
-});
+// CU-CLI-05 Buscar Vehículo por Patente
+export const buscarPatenteSchema = z.object({ patente: patenteSchema });
 
 export type VehiculoCreate = z.infer<typeof vehiculoCreateSchema>;
 export type VehiculoUpdate = z.infer<typeof vehiculoUpdateSchema>;
+export type VehiculoBaja = z.infer<typeof vehiculoBajaSchema>;
+export type VehiculoFiltro = z.infer<typeof vehiculoFiltroSchema>;

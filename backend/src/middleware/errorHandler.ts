@@ -12,7 +12,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
 
   // Reglas de negocio que los services validan contra la base
   if (err instanceof AppError) {
-    return res.status(err.status).json({ error: err.message });
+    return res.status(err.status).json({ error: err.message, ...(err.datos ?? {}) });
   }
 
   if (err instanceof ZodError) {

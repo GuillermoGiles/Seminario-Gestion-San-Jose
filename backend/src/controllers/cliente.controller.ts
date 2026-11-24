@@ -1,47 +1,24 @@
 import { Request, Response } from "express";
 import * as clienteService from "../services/cliente.service";
 
+const id = (req: Request) => Number(req.params.id);
+
 export async function getAll(req: Request, res: Response) {
-  const { q } = req.query as { q?: string };
-  res.json(await clienteService.findAll(q));
+  res.json(await clienteService.findAll(req.query as { texto?: string }));
+}
+
+export async function miFicha(req: Request, res: Response) {
+  res.json(await clienteService.miFicha(req.usuario!));
 }
 
 export async function getById(req: Request, res: Response) {
-  const cliente = await clienteService.findById(Number(req.params.id));
-  if (!cliente) {
-    res.status(404).json({ error: "Cliente no encontrado" });
-    return;
-  }
-  res.json(cliente);
-}
-
-export async function getMio(req: Request, res: Response) {
-  res.json(await clienteService.findByUsuario(req.usuario!.id));
+  res.json(await clienteService.findById(id(req), req.usuario!));
 }
 
 export async function create(req: Request, res: Response) {
-  const nuevo = await clienteService.create(req.body);
-  res.status(201).json(nuevo);
+  res.status(201).json(await clienteService.create(req.body, req.usuario!));
 }
 
 export async function update(req: Request, res: Response) {
-  const actualizado = await clienteService.update(Number(req.params.id), req.body);
-  if (!actualizado) {
-    res.status(404).json({ error: "Cliente no encontrado" });
-    return;
-  }
-  res.json(actualizado);
-}
-
-export async function updateMio(req: Request, res: Response) {
-  res.json(await clienteService.updateByUsuario(req.usuario!.id, req.body));
-}
-
-export async function remove(req: Request, res: Response) {
-  const ok = await clienteService.remove(Number(req.params.id));
-  if (!ok) {
-    res.status(404).json({ error: "Cliente no encontrado" });
-    return;
-  }
-  res.status(204).send();
+  res.json(await clienteService.update(id(req), req.body, req.usuario!));
 }

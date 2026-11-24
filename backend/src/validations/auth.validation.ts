@@ -1,23 +1,60 @@
 import { z } from "zod";
-import { dniSchema } from "./cliente.validation";
+import { dniSchema, emailSchema, nombrePersonaSchema, passwordSchema, telefonoSchema } from "./common.validation";
 
-export const registroSchema = z.object({
-  nombre: z.string().trim().min(2, "El nombre debe tener al menos 2 caracteres").max(100),
-  email: z.string().trim().toLowerCase().email("El formato de email no es válido"),
-  telefono: z.string().trim().min(6, "El teléfono debe tener al menos 6 caracteres").max(20),
-  dni: dniSchema.optional(),
-  password: z
-    .string()
-    .min(6, "La contraseña debe tener al menos 6 caracteres"),
-  // ⚠ Sin campo "rol": el registro es público y siempre crea un CLIENTE.
-  // Si alguien manda "rol": "ADMIN" en el body, Zod lo descarta (strip por defecto).
-  // El personal (EMPLEADO / ADMIN) lo da de alta un ADMIN desde /api/usuarios.
-});
+const coinciden = (a: string, b: string) => a === b;
 
+// CU-AUT-01 Registrar Cuenta. ⚠ Sin campo "rol": el registro público siempre crea un CLIENTE.
+export const registroSchema = z
+  .object({
+    nombre: nombrePersonaSchema("El nombre"),
+    apellido: nombrePersonaSchema("El apellido"),
+    dni: dniSchema,
+    email: emailSchema,
+    telefono: telefonoSchema,
+    password: passwordSchema,
+    confirmarPassword: z.string({ message: "Confirmá la contraseña" }),
+  })
+  .refine((d) => coinciden(d.password, d.confirmarPassword), {
+    path: ["confirmarPassword"],
+    message: "Las contraseñas no coinciden",
+  });
+
+// CU-AUT-02 Iniciar Sesión
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("El formato de email no es válido"),
-  password: z.string().min(1, "La contraseña es obligatoria"),
+  email: emailSchema,
+  password: z.string({ message: "La contraseña es obligatoria" }).min(1, "La contraseña es obligatoria"),
 });
+
+// CU-AUT-04 P1 Solicitud
+export const solicitarCodigoSchema = z.object({ email: emailSchema });
+
+// CU-AUT-04 P2 Restablecer
+export const restablecerSchema = z
+  .object({
+    email: emailSchema,
+    codigo: z.string().trim().regex(/^\d{6}$/, "El código debe tener 6 dígitos"),
+    password: passwordSchema,
+    confirmarPassword: z.string({ message: "Confirmá la contraseña" }),
+  })
+  .refine((d) => coinciden(d.password, d.confirmarPassword), {
+    path: ["confirmarPassword"],
+    message: "Las contraseñas no coinciden",
+  });
+
+// CU-AUT-04 A3 Cambio de contraseña con sesión activa (y cambio obligatorio de la temporal)
+export const cambiarPasswordSchema = z
+  .object({
+    actual: z.string({ message: "Ingresá tu contraseña actual" }).min(1, "Ingresá tu contraseña actual"),
+    password: passwordSchema,
+    confirmarPassword: z.string({ message: "Confirmá la contraseña" }),
+  })
+  .refine((d) => coinciden(d.password, d.confirmarPassword), {
+    path: ["confirmarPassword"],
+    message: "Las contraseñas no coinciden",
+  })
+  .refine((d) => d.actual !== d.password, { path: ["password"], message: "La nueva contraseña debe ser distinta de la actual" });
 
 export type RegistroInput = z.infer<typeof registroSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type RestablecerInput = z.infer<typeof restablecerSchema>;
+export type CambiarPasswordInput = z.infer<typeof cambiarPasswordSchema>;

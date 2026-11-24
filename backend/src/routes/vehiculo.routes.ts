@@ -1,28 +1,25 @@
 import { Router } from "express";
 import * as vehiculoController from "../controllers/vehiculo.controller";
 import { validate, validateParams, validateQuery } from "../middleware/validate.middleware";
-import { authenticate, authorize } from "../middleware/auth.middleware";
+import { authenticate, authorize, personal, soloAdmin } from "../middleware/auth.middleware";
 import {
-  vehiculoCreateSchema,
-  vehiculoUpdateSchema,
-  registrarServiceSchema,
-  vehiculoQuerySchema,
+  buscarPatenteSchema,
   idParamSchema,
+  vehiculoBajaSchema,
+  vehiculoCreateSchema,
+  vehiculoFiltroSchema,
+  vehiculoUpdateSchema,
 } from "../validations/vehiculo.validation";
 
 const router = Router();
+router.use(authenticate);
 
-// Directorio de vehículos con el estado del service (ADMIN y EMPLEADO)
-router.get("/", authenticate, authorize("ADMIN", "EMPLEADO"), validateQuery(vehiculoQuerySchema), vehiculoController.getAll);
-router.get("/:id", authenticate, authorize("ADMIN", "EMPLEADO"), validateParams(idParamSchema), vehiculoController.getById);
-
-// Alta: el personal indica el titular; un CLIENTE carga autos a su propio nombre
-router.post("/", authenticate, authorize("ADMIN", "EMPLEADO", "CLIENTE"), validate(vehiculoCreateSchema), vehiculoController.create);
-
-router.put("/:id", authenticate, authorize("ADMIN", "EMPLEADO"), validateParams(idParamSchema), validate(vehiculoUpdateSchema), vehiculoController.update);
-router.post("/:id/service", authenticate, authorize("ADMIN", "EMPLEADO"), validateParams(idParamSchema), validate(registrarServiceSchema), vehiculoController.registrarService);
-
-// CLIENTE: solo sus autos (lo verifica el service → 403 si es ajeno)
-router.delete("/:id", authenticate, authorize("ADMIN", "CLIENTE"), validateParams(idParamSchema), vehiculoController.remove);
+router.get("/", validateQuery(vehiculoFiltroSchema), vehiculoController.getAll); // cliente: solo los suyos (RN-01)
+router.get("/buscar", personal, validateQuery(buscarPatenteSchema), vehiculoController.buscar); // CU-CLI-05
+router.get("/:id", validateParams(idParamSchema), vehiculoController.ficha); // CU-CLI-04
+router.post("/", authorize("ADMIN", "CLIENTE"), validate(vehiculoCreateSchema), vehiculoController.create); // CU-CLI-02
+router.put("/:id", authorize("ADMIN", "CLIENTE"), validateParams(idParamSchema), validate(vehiculoUpdateSchema), vehiculoController.update); // CU-CLI-03
+router.get("/:id/baja", soloAdmin, validateParams(idParamSchema), vehiculoController.previaBaja); // CU-CLI-06 paso 2
+router.post("/:id/desactivar", soloAdmin, validateParams(idParamSchema), validate(vehiculoBajaSchema), vehiculoController.desactivar);
 
 export default router;

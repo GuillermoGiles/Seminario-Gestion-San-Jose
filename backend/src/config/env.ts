@@ -1,5 +1,3 @@
-import type { SignOptions } from "jsonwebtoken";
-
 function obligatorio(nombre: string): string {
   const valor = process.env[nombre];
   if (!valor) {
@@ -9,7 +7,10 @@ function obligatorio(nombre: string): string {
 }
 
 export const JWT_SECRET = obligatorio("JWT_SECRET");
-// Vencimiento del token. Se lee de JWT_EXPIRES_IN (formato ms: "2h", "30m", "7d");
-// si no está definida, 2 horas. Ver comentario en .env.example.
-export const JWT_EXPIRES_IN = (process.env.JWT_EXPIRES_IN ?? "2h") as SignOptions["expiresIn"];
 export const SALT_ROUNDS = 10;
+
+/** Clave que deben enviar las tareas programadas (Vercel Cron / GitHub Actions). */
+export const CRON_SECRET = process.env.CRON_SECRET ?? "";
+
+/** URL pública del frontend (para los enlaces de los correos). */
+export const URL_FRONTEND = (process.env.FRONTEND_URL ?? "http://localhost:5173").split(",")[0].trim();

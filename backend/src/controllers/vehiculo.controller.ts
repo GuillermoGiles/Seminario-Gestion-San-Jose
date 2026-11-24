@@ -1,48 +1,32 @@
 import { Request, Response } from "express";
 import * as vehiculoService from "../services/vehiculo.service";
 
+const id = (req: Request) => Number(req.params.id);
+
 export async function getAll(req: Request, res: Response) {
-  const { q } = req.query as { q?: string };
-  res.json(await vehiculoService.findAll(q));
+  res.json(await vehiculoService.findAll(req.query as never, req.usuario!));
 }
 
-export async function getById(req: Request, res: Response) {
-  const vehiculo = await vehiculoService.findById(Number(req.params.id));
-  if (!vehiculo) {
-    res.status(404).json({ error: "Vehículo no encontrado" });
-    return;
-  }
-  res.json(vehiculo);
+export async function buscar(req: Request, res: Response) {
+  res.json(await vehiculoService.buscarPorPatente((req.query as unknown as { patente: string }).patente, req.usuario!));
+}
+
+export async function ficha(req: Request, res: Response) {
+  res.json(await vehiculoService.ficha(id(req), req.usuario!));
 }
 
 export async function create(req: Request, res: Response) {
-  const nuevo = await vehiculoService.create(req.body, req.usuario!);
-  res.status(201).json(nuevo);
+  res.status(201).json(await vehiculoService.create(req.body, req.usuario!));
 }
 
 export async function update(req: Request, res: Response) {
-  const actualizado = await vehiculoService.update(Number(req.params.id), req.body);
-  if (!actualizado) {
-    res.status(404).json({ error: "Vehículo no encontrado" });
-    return;
-  }
-  res.json(actualizado);
+  res.json(await vehiculoService.update(id(req), req.body, req.usuario!));
 }
 
-export async function registrarService(req: Request, res: Response) {
-  const vehiculo = await vehiculoService.registrarService(Number(req.params.id), req.body.km);
-  if (!vehiculo) {
-    res.status(404).json({ error: "Vehículo no encontrado" });
-    return;
-  }
-  res.json(vehiculo);
+export async function previaBaja(req: Request, res: Response) {
+  res.json(await vehiculoService.previaBaja(id(req)));
 }
 
-export async function remove(req: Request, res: Response) {
-  const ok = await vehiculoService.remove(Number(req.params.id), req.usuario!);
-  if (!ok) {
-    res.status(404).json({ error: "Vehículo no encontrado" });
-    return;
-  }
-  res.status(204).send();
+export async function desactivar(req: Request, res: Response) {
+  res.json(await vehiculoService.desactivar(id(req), req.body, req.usuario!));
 }
