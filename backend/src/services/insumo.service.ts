@@ -1,103 +1,129 @@
 import { Prisma } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { prisma, num } from "../config/prisma";
 import { AppError } from "../errors/AppError";
-import type { InsumoCreate, InsumoUpdate } from "../validations/insumo.validation";
+import type { AjusteInput, IngresoInput, InsumoCreate, InsumoUpdate } from "../validations/insumo.validation";
+import { hoyAR } from "../utils/fechas";
 
-type Tx = Prisma.TransactionClient;
+// ─────────────────────────────────────────────────────────────────────────────
+// CU-SER-06 Gestionar Stock de Insumos · CU-SER-07 Registrar Ingreso de Insumos
+// ─────────────────────────────────────────────────────────────────────────────
 
-/** Un insumo está "bajo" cuando llegó al stock mínimo (alerta visual del panel). */
-const conAlerta = <T extends { stock: number; stockMinimo: number }>(i: T) => ({ ...i, bajo: i.stock <= i.stockMinimo });
+const redondear = (v: number) => Math.round(v * 100) / 100;
 
-export async function findAll() {
+/** Estado del insumo: OK, Bajo umbral (A1 / CU-SER-05 A3 "crítico") y pendiente de regularización (stock negativo). */
+export function estadoInsumo(i: { stockActual: Prisma.Decimal | number; umbralMinimo: Prisma.Decimal | number }) {
+  const stock = num(i.stockActual);
+  return {
+    estado: stock <= num(i.umbralMinimo) ? ("BAJO_UMBRAL" as const) : ("OK" as const),
+    pendienteRegularizacion: stock < 0,
+  };
+}
+
+export async function findAll(f: { texto?: string; criticos?: boolean; activo?: boolean }) {
   const insumos = await prisma.insumo.findMany({
-    orderBy: { nombre: "asc" },
-    include: { servicios: { include: { servicio: { select: { id: true, nombre: true } } } } },
+    where: {
+      activo: f.activo,
+      OR: f.texto
+        ? [{ nombre: { contains: f.texto, mode: "insensitive" } }, { marca: { contains: f.texto, mode: "insensitive" } }]
+        : undefined,
+    },
+    orderBy: [{ nombre: "asc" }, { marca: "asc" }],
   });
-  return insumos.map(conAlerta);
+  const conEstado = insumos.map((i) => ({ ...i, ...estadoInsumo(i) }));
+  return f.criticos ? conEstado.filter((i) => i.estado === "BAJO_UMBRAL") : conEstado;
 }
 
 export async function findById(id: number) {
-  const insumo = await prisma.insumo.findUnique({
-    where: { id },
-    include: {
-      servicios: { include: { servicio: { select: { id: true, nombre: true } } } },
-      movimientos: { orderBy: { fecha: "desc" }, take: 30 },
-    },
+  const i = await prisma.insumo.findUnique({ where: { id } });
+  if (!i) throw new AppError(404, "Insumo no encontrado");
+  return { ...i, ...estadoInsumo(i) };
+}
+
+/** Alta (A3: rechaza si coinciden nombre y marca). El stock inicial queda como movimiento de ingreso. */
+export async function create(datos: InsumoCreate, usuarioId: number) {
+  const duplicado = await prisma.insumo.findFirst({
+    where: { nombre: { equals: datos.nombre, mode: "insensitive" }, marca: { equals: datos.marca, mode: "insensitive" } },
   });
-  return insumo ? conAlerta(insumo) : null;
-}
-
-export async function findBajos() {
-  const insumos = await prisma.insumo.findMany({ orderBy: { nombre: "asc" } });
-  return insumos.map(conAlerta).filter((i) => i.bajo);
-}
-
-// Alta con la carga inicial registrada como primer movimiento
-export async function create(datos: InsumoCreate) {
+  if (duplicado) throw new AppError(409, "Ya existe un insumo con ese nombre y marca", { campo: "nombre" });
+  const { stockInicial, ...resto } = datos;
   const insumo = await prisma.insumo.create({
     data: {
-      ...datos,
-      movimientos: datos.stock > 0 ? { create: { cantidad: datos.stock, motivo: "Carga inicial" } } : undefined,
+      ...resto,
+      stockActual: stockInicial,
+      movimientos:
+        stockInicial > 0
+          ? { create: { tipo: "INGRESO", cantidad: stockInicial, stockResultante: stockInicial, observacion: "Stock inicial", usuarioId, fechaIngreso: hoyAR() } }
+          : undefined,
     },
   });
-  return conAlerta(insumo);
+  return findById(insumo.id);
 }
 
+/** "Definir umbral" (y los intervalos del próximo service para aceites y filtros). */
 export async function update(id: number, datos: InsumoUpdate) {
-  try {
-    return conAlerta(await prisma.insumo.update({ where: { id }, data: datos }));
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") return null;
-    throw e;
-  }
+  await findById(id);
+  await prisma.insumo.update({ where: { id }, data: datos });
+  return findById(id);
 }
 
-export async function remove(id: number): Promise<boolean> {
-  try {
-    await prisma.insumo.delete({ where: { id } });
-    return true;
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") return false;
-    throw e;
-  }
-}
-
-/** Carga (cantidad > 0) o ajuste (cantidad < 0) manual de stock, con su movimiento. */
-export async function ajustar(id: number, cantidad: number, motivo: string) {
+/** "Ajustar stock": registra un movimiento AJUSTE con el motivo (A2). */
+export async function ajustar(id: number, datos: AjusteInput, usuarioId: number) {
   return prisma.$transaction(async (tx) => {
-    const actual = await tx.insumo.findUnique({ where: { id } });
-    if (!actual) return null;
-    if (actual.stock + cantidad < 0) {
-      throw new AppError(400, `No hay suficiente stock: quedan ${actual.stock} ${actual.unidad}`);
-    }
-    const insumo = await tx.insumo.update({ where: { id }, data: { stock: { increment: cantidad } } });
-    await tx.movimientoStock.create({ data: { insumoId: id, cantidad, motivo } });
-    return conAlerta(insumo);
+    const i = await tx.insumo.findUnique({ where: { id } });
+    if (!i) throw new AppError(404, "Insumo no encontrado");
+    const diferencia = redondear(datos.nuevoStock - num(i.stockActual));
+    if (diferencia === 0) throw new AppError(400, "El nuevo stock es igual al actual", { campo: "nuevoStock" });
+    await tx.insumo.update({ where: { id }, data: { stockActual: datos.nuevoStock } });
+    await tx.movimientoStock.create({
+      data: {
+        insumoId: id,
+        tipo: "AJUSTE",
+        cantidad: diferencia,
+        stockResultante: datos.nuevoStock,
+        motivoAjuste: datos.motivo,
+        observacion: datos.observacion ?? null,
+        usuarioId,
+      },
+    });
+    const actualizado = await tx.insumo.findUniqueOrThrow({ where: { id } });
+    return { ...actualizado, ...estadoInsumo(actualizado) };
   });
 }
 
-/**
- * Descuento automático al terminar un servicio: resta lo que indica la receta del servicio.
- * Nunca frena el trabajo (el servicio ya se hizo): si no alcanza, el stock queda en 0
- * y el insumo aparece en las alertas.
- */
-export async function descontarPorServicio(tx: Tx, servicioId: number, motivo: string) {
-  const receta = await tx.servicioInsumo.findMany({ where: { servicioId }, include: { insumo: true } });
-  for (const r of receta) {
-    const consumo = Math.min(r.cantidad, r.insumo.stock);
-    if (consumo <= 0) continue;
-    await tx.insumo.update({ where: { id: r.insumoId }, data: { stock: { decrement: consumo } } });
-    await tx.movimientoStock.create({ data: { insumoId: r.insumoId, cantidad: -consumo, motivo } });
-  }
+/** CU-SER-07: suma la cantidad, registra el movimiento INGRESO y devuelve el stock resultante. */
+export async function ingreso(id: number, datos: IngresoInput, usuarioId: number) {
+  if (datos.fechaIngreso > hoyAR()) throw new AppError(400, "La fecha de ingreso no puede ser posterior a hoy", { campo: "fechaIngreso" });
+  return prisma.$transaction(async (tx) => {
+    const i = await tx.insumo.findUnique({ where: { id } });
+    if (!i) throw new AppError(404, "Insumo no encontrado");
+    const actualizado = await tx.insumo.update({ where: { id }, data: { stockActual: { increment: datos.cantidad } } });
+    await tx.movimientoStock.create({
+      data: {
+        insumoId: id,
+        tipo: "INGRESO",
+        cantidad: datos.cantidad,
+        stockResultante: actualizado.stockActual,
+        fechaIngreso: datos.fechaIngreso,
+        proveedor: datos.proveedor ?? null,
+        remito: datos.remito ?? null,
+        costoUnitario: datos.costoUnitario ?? null,
+        usuarioId,
+      },
+    });
+    return { ...actualizado, ...estadoInsumo(actualizado) };
+  });
 }
 
-/** Reemplaza la receta de un servicio (qué insumos y cuánto consume cada vez). */
-export async function definirReceta(servicioId: number, items: { insumoId: number; cantidad: number }[]) {
-  const servicio = await prisma.servicio.findUnique({ where: { id: servicioId } });
-  if (!servicio) return null;
-  await prisma.$transaction([
-    prisma.servicioInsumo.deleteMany({ where: { servicioId } }),
-    prisma.servicioInsumo.createMany({ data: items.map((i) => ({ ...i, servicioId })) }),
-  ]);
-  return prisma.servicioInsumo.findMany({ where: { servicioId }, include: { insumo: true } });
+/** Movimientos de un insumo (acción "Movimientos" de la grilla). */
+export async function movimientos(id: number) {
+  await findById(id);
+  return prisma.movimientoStock.findMany({
+    where: { insumoId: id },
+    orderBy: { fecha: "desc" },
+    take: 200,
+    include: {
+      usuario: { select: { nombre: true, apellido: true } },
+      detalle: { select: { id: true, vehiculo: { select: { patente: true } } } },
+    },
+  });
 }

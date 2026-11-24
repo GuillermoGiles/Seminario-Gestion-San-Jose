@@ -51,22 +51,27 @@ async function turnosAfectados(datos: ConfiguracionInput): Promise<TurnoAfectado
     orderBy: [{ fecha: "asc" }, { hora: "asc" }],
   });
   const afectados: TurnoAfectado[] = [];
-  const porFranja = new Map<string, number>();
+  const aceptados = new Map<string, { ini: number; fin: number }[]>(); // por fecha
   for (const t of futuros) {
     const h = datos.horarios.find((x) => x.diaSemana === new Date(`${t.fecha}T12:00:00Z`).getUTCDay());
     const inicio = aMinutos(t.hora);
     const fin = inicio + t.duracionMin;
     let fuera = !h || h.cerrado || !h.abre || !h.cierra || inicio < aMinutos(h.abre) || fin > aMinutos(h.cierra);
-    // Capacidad: cuántos turnos se superponen con este (aprox. por hora de inicio)
-    const clave = `${t.fecha} ${t.hora}`;
-    const ocupacion = (porFranja.get(clave) ?? 0) + 1;
-    porFranja.set(clave, ocupacion);
-    if (ocupacion > datos.capacidad) fuera = true;
+    // Capacidad: turnos ya ubicados que se superponen con este en algún momento de su franja
+    const delDia = aceptados.get(t.fecha) ?? [];
+    if (!fuera) {
+      const puntos = [inicio, ...delDia.map((x) => x.ini).filter((x) => x > inicio && x < fin)];
+      const max = Math.max(...puntos.map((p) => delDia.filter((x) => x.ini <= p && p < x.fin).length));
+      if (max >= datos.capacidad) fuera = true;
+    }
     if (fuera) {
       afectados.push({
         id: t.id, fecha: t.fecha, hora: t.hora, duracionMin: t.duracionMin,
         cliente: `${t.cliente.apellido}, ${t.cliente.nombre}`, patente: t.vehiculo.patente, servicio: t.servicio.nombre,
       });
+    } else {
+      delDia.push({ ini: inicio, fin });
+      aceptados.set(t.fecha, delDia);
     }
   }
   return afectados;

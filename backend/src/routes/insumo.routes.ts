@@ -1,17 +1,18 @@
 import { Router } from "express";
-import * as insumoController from "../controllers/insumo.controller";
-import { validate, validateParams } from "../middleware/validate.middleware";
-import { authenticate, authorize } from "../middleware/auth.middleware";
-import { insumoCreateSchema, insumoUpdateSchema, movimientoSchema, idParamSchema } from "../validations/insumo.validation";
+import * as c from "../controllers/insumo.controller";
+import { validate, validateParams, validateQuery } from "../middleware/validate.middleware";
+import { authenticate, personal, soloAdmin } from "../middleware/auth.middleware";
+import { ajusteSchema, idParamSchema, ingresoSchema, insumoCreateSchema, insumoFiltroSchema, insumoUpdateSchema } from "../validations/insumo.validation";
 
+// CU-SER-06 / CU-SER-07. El Empleado consulta el stock y registra ingresos (actualizarStock()).
 const router = Router();
-
-// El personal consulta el stock; el ADMIN lo administra
-router.get("/", authenticate, authorize("ADMIN", "EMPLEADO"), insumoController.getAll);
-router.get("/:id", authenticate, authorize("ADMIN", "EMPLEADO"), validateParams(idParamSchema), insumoController.getById);
-router.post("/", authenticate, authorize("ADMIN"), validate(insumoCreateSchema), insumoController.create);
-router.put("/:id", authenticate, authorize("ADMIN"), validateParams(idParamSchema), validate(insumoUpdateSchema), insumoController.update);
-router.post("/:id/movimientos", authenticate, authorize("ADMIN"), validateParams(idParamSchema), validate(movimientoSchema), insumoController.ajustar);
-router.delete("/:id", authenticate, authorize("ADMIN"), validateParams(idParamSchema), insumoController.remove);
+router.use(authenticate, personal);
+router.get("/", validateQuery(insumoFiltroSchema), c.getAll);
+router.get("/:id", validateParams(idParamSchema), c.getById);
+router.get("/:id/movimientos", validateParams(idParamSchema), c.movimientos);
+router.post("/", soloAdmin, validate(insumoCreateSchema), c.create);
+router.put("/:id", soloAdmin, validateParams(idParamSchema), validate(insumoUpdateSchema), c.update);
+router.post("/:id/ajuste", soloAdmin, validateParams(idParamSchema), validate(ajusteSchema), c.ajustar);
+router.post("/:id/ingreso", validateParams(idParamSchema), validate(ingresoSchema), c.ingreso);
 
 export default router;

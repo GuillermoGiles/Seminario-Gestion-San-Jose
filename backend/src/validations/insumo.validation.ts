@@ -1,28 +1,60 @@
 import { z } from "zod";
+import { boolQuery, fechaSchema, textoOpcional } from "./common.validation";
+
 export { idParamSchema } from "./common.validation";
 
-const cantidad = z.number().min(0, "No puede ser negativo");
+const decimal = (campo: string) =>
+  z
+    .number({ message: `${campo} es obligatorio` })
+    .min(0, `${campo} no puede ser negativo`)
+    .max(99_999_999.99)
+    .transform((v) => Math.round(v * 100) / 100);
 
+const intervalo = (max: number, campo: string) =>
+  z.number().int(`${campo} debe ser entero`).positive(`${campo} debe ser mayor a 0`).max(max).nullable().optional();
+
+// CU-SER-06 Gestionar Stock de Insumos · alta
 export const insumoCreateSchema = z.object({
-  nombre: z.string().trim().min(2, "El nombre es obligatorio").max(100),
-  unidad: z.enum(["litros", "unidades"], { message: "La unidad debe ser litros o unidades" }),
-  stock: cantidad,
-  stockMinimo: cantidad,
+  nombre: z.string({ message: "El nombre es obligatorio" }).trim().min(2, "El nombre debe tener entre 2 y 60 caracteres").max(60, "El nombre debe tener entre 2 y 60 caracteres"),
+  marca: z.string().trim().max(40, "La marca no puede superar los 40 caracteres").default(""),
+  unidad: z.enum(["L", "UNIDAD", "KG"], { message: "Elegí la unidad" }),
+  stockInicial: decimal("El stock inicial"),
+  umbralMinimo: decimal("El umbral mínimo"),
+  // Alcance (Act. 2): próximo service según el tipo de aceite o filtro
+  intervaloKm: intervalo(100_000, "El intervalo en km"),
+  intervaloMeses: intervalo(36, "El intervalo en meses"),
 });
 
-// El stock no se edita directo: se carga o ajusta con un movimiento (queda el historial)
-export const insumoUpdateSchema = insumoCreateSchema.omit({ stock: true }).partial();
-
-export const movimientoSchema = z.object({
-  cantidad: z.number().refine((n) => n !== 0, "La cantidad no puede ser 0"),
-  motivo: z.string().trim().min(3, "Indicá el motivo (ej. compra al proveedor)").max(120),
+export const insumoUpdateSchema = z.object({
+  umbralMinimo: decimal("El umbral mínimo"),
+  intervaloKm: intervalo(100_000, "El intervalo en km"),
+  intervaloMeses: intervalo(36, "El intervalo en meses"),
+  activo: z.boolean().optional(),
 });
 
-export const recetaSchema = z.object({
-  insumos: z
-    .array(z.object({ insumoId: z.number().int().positive(), cantidad: z.number().positive("La cantidad tiene que ser mayor a 0") }))
-    .refine((items) => new Set(items.map((i) => i.insumoId)).size === items.length, "Un insumo no puede repetirse"),
+// Ajuste de stock (A2: el motivo es obligatorio)
+export const ajusteSchema = z.object({
+  nuevoStock: decimal("El nuevo stock"),
+  motivo: z.enum(["INVENTARIO_FISICO", "MERMA", "CORRECCION"], { message: "Elegí el motivo del ajuste" }),
+  observacion: textoOpcional(250),
+});
+
+// CU-SER-07 Registrar Ingreso de Insumos
+export const ingresoSchema = z.object({
+  cantidad: z.number({ message: "Indicá la cantidad recibida" }).positive("La cantidad debe ser mayor a 0").max(99_999_999.99).transform((v) => Math.round(v * 100) / 100),
+  fechaIngreso: fechaSchema,
+  proveedor: textoOpcional(60),
+  remito: textoOpcional(30),
+  costoUnitario: decimal("El costo unitario").nullable().optional(),
+});
+
+export const insumoFiltroSchema = z.object({
+  texto: z.string().trim().max(60).optional(),
+  criticos: boolQuery,
+  activo: boolQuery,
 });
 
 export type InsumoCreate = z.infer<typeof insumoCreateSchema>;
 export type InsumoUpdate = z.infer<typeof insumoUpdateSchema>;
+export type AjusteInput = z.infer<typeof ajusteSchema>;
+export type IngresoInput = z.infer<typeof ingresoSchema>;

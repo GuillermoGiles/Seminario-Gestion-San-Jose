@@ -1,181 +1,273 @@
-import { prisma } from "../src/config/prisma";
+import "dotenv/config";
 import bcrypt from "bcrypt";
-import { hoyAR, sumarDias } from "../src/utils/fechas";
+import { prisma } from "../src/config/prisma";
+import { CONFIG_POR_DEFECTO, HORARIOS_POR_DEFECTO } from "../src/config/negocio";
+import { diaSemana, hoyAR, sumarDias, sumarMeses } from "../src/utils/fechas";
 
-// Seed idempotente: se puede correr varias veces (upsert por campos únicos).
-// Los turnos y lavados se crean solo si la tabla está vacía, con fechas relativas
-// a "hoy" para que la agenda y el panel tengan datos el día de la demo.
+// ─────────────────────────────────────────────────────────────────────────────
+// Datos de prueba del Sistema de Gestión Integral San José (Seminario Integrador).
+// Idempotente para usuarios, clientes, vehículos, servicios e insumos (upsert por
+// campos únicos). Los turnos e historiales se crean solo si la tabla está vacía,
+// con fechas relativas a "hoy" para que la agenda y los reportes tengan datos.
+// ─────────────────────────────────────────────────────────────────────────────
 
 const usuarios = [
-  { email: "admin@sanjose.test", nombre: "Administrador San José", rol: "ADMIN" as const, password: "AdminPassword123" },
-  { email: "empleado@sanjose.test", nombre: "Operario Taller", rol: "EMPLEADO" as const, password: "EmpleadoPassword123" },
-  { email: "cliente@sanjose.test", nombre: "Cliente Frecuente", rol: "CLIENTE" as const, password: "ClientePassword123" },
+  { email: "admin@sanjose.test", nombre: "Marta", apellido: "Giménez", rol: "ADMIN" as const, legajo: "A001", password: "Admin1234" },
+  { email: "empleado@sanjose.test", nombre: "Julián", apellido: "Pereyra", rol: "EMPLEADO" as const, legajo: "E001", password: "Empleado1234" },
+  { email: "cliente@sanjose.test", nombre: "Lucía", apellido: "Fernández", rol: "CLIENTE" as const, legajo: null, password: "Cliente1234" },
 ];
 
 const clientes = [
   {
-    nombre: "Blasko Telechea", dni: "28456921", telefono: "11-1234-5678", email: "blasko@mail.test",
-    vehiculos: [{ patente: "FGH452", marca: "Fiat", modelo: "Duna", anio: 1998, km: 182_500, kmUltimoService: 171_000, mesesDesdeService: 8 }],
-  },
-  {
-    nombre: "Lautaro Diguilmi", dni: "35111222", telefono: "11-9876-5432", email: "lautaro@mail.test",
-    vehiculos: [{ patente: "XTZ987", marca: "Toyota", modelo: "Corolla", anio: 2015, km: 96_300, kmUltimoService: 87_000, mesesDesdeService: 4 }],
-  },
-  {
-    nombre: "Federico Corbalan", dni: "40123456", telefono: "11-4567-8901", email: "federico@mail.test",
-    vehiculos: [{ patente: "EF456GH", marca: "VW", modelo: "Gol", anio: 2021, km: 41_000, kmUltimoService: 38_000, mesesDesdeService: 2 }],
-  },
-  {
-    // Ficha vinculada a la cuenta cliente@sanjose.test (portal del cliente)
-    nombre: "Cliente Frecuente", dni: "32999888", telefono: "221-555-1234", email: "cliente@sanjose.test",
+    nombre: "Lucía", apellido: "Fernández", dni: "32999888", telefono: "2215551234", email: "cliente@sanjose.test", cuenta: "cliente@sanjose.test",
     vehiculos: [
-      { patente: "AB123CD", marca: "Toyota", modelo: "Hilux 2.8 TDI", anio: 2021, km: 58_900, kmUltimoService: 50_000, mesesDesdeService: 5 },
-      { patente: "AC987ZX", marca: "Ford", modelo: "Fiesta Kinetic", anio: 2018, km: 77_000, kmUltimoService: null, mesesDesdeService: null },
+      { patente: "AB123CD", marca: "Toyota", modelo: "Hilux 2.8 TDI", anio: 2021, tipo: "CAMIONETA" as const, km: 58900 },
+      { patente: "AC987ZX", marca: "Ford", modelo: "Fiesta Kinetic", anio: 2018, tipo: "AUTO" as const, km: 77000 },
     ],
   },
+  {
+    nombre: "Blas", apellido: "Telechea", dni: "28456921", telefono: "1112345678", email: "blas@mail.test", cuenta: null,
+    vehiculos: [{ patente: "FGH452", marca: "Fiat", modelo: "Duna", anio: 1998, tipo: "AUTO" as const, km: 182500 }],
+  },
+  {
+    nombre: "Lautaro", apellido: "Diguilmi", dni: "35111222", telefono: "1198765432", email: "lautaro@mail.test", cuenta: null,
+    vehiculos: [{ patente: "XTZ987", marca: "Toyota", modelo: "Corolla", anio: 2015, tipo: "AUTO" as const, km: 96300 }],
+  },
+  {
+    nombre: "Federico", apellido: "Corbalán", dni: "40123456", telefono: "1145678901", email: "federico@mail.test", cuenta: null,
+    vehiculos: [
+      { patente: "EF456GH", marca: "Volkswagen", modelo: "Gol Trend", anio: 2021, tipo: "AUTO" as const, km: 41000 },
+      { patente: "AD321KL", marca: "Renault", modelo: "Kangoo", anio: 2019, tipo: "UTILITARIO" as const, km: 120400 },
+    ],
+  },
+  {
+    nombre: "Sofía", apellido: "Ramírez", dni: "38555777", telefono: "2214447788", email: "sofia@mail.test", cuenta: null,
+    vehiculos: [{ patente: "AE654MN", marca: "Honda", modelo: "CB 190R", anio: 2022, tipo: "MOTO" as const, km: 15200 }],
+  },
 ];
 
-const servicios = [
-  { nombre: "Cambio de Aceite", precio: 45000, desc: "Servicio técnico completo con reemplazo de filtros esenciales.", tipo: "lubricentro" },
-  { nombre: "Lavado Premium", precio: 12000, desc: "Limpieza artesanal profunda exterior e interior.", tipo: "lavadero" },
-  { nombre: "Alineación y Balanceo", precio: 25000, desc: "Ajuste de tren delantero y balanceo computarizado.", tipo: "lubricentro" },
-  { nombre: "Limpieza Tapizados", precio: 35000, desc: "Lavado en seco de butacas y alfombras con máquinas de inyección.", tipo: "lavadero" },
-  { nombre: "Lavado Básico", precio: 7000, desc: "Lavado exterior con espuma activa, enjuague y secado.", tipo: "lavadero" },
+// Insumos críticos (aceites y filtros) con el intervalo del próximo service de cada uno
+const insumos = [
+  { nombre: "Aceite 5W30 sintético", marca: "Shell Helix", unidad: "L" as const, stock: 48, umbral: 12, intervaloKm: 10000, intervaloMeses: 12 },
+  { nombre: "Aceite 10W40 semisintético", marca: "YPF Elaion", unidad: "L" as const, stock: 30, umbral: 12, intervaloKm: 7500, intervaloMeses: 6 },
+  { nombre: "Aceite 15W40 mineral", marca: "Total", unidad: "L" as const, stock: 8, umbral: 10, intervaloKm: 5000, intervaloMeses: 6 },
+  { nombre: "Filtro de aceite", marca: "Fram", unidad: "UNIDAD" as const, stock: 14, umbral: 5, intervaloKm: 10000, intervaloMeses: 12 },
+  { nombre: "Filtro de aire", marca: "Mann", unidad: "UNIDAD" as const, stock: 3, umbral: 4, intervaloKm: 20000, intervaloMeses: null },
+  { nombre: "Shampoo para lavado", marca: "Meguiars", unidad: "L" as const, stock: 20, umbral: 5, intervaloKm: null, intervaloMeses: null },
+  { nombre: "Cera líquida", marca: "Turtle Wax", unidad: "L" as const, stock: 6, umbral: 2, intervaloKm: null, intervaloMeses: null },
 ];
 
-function haceMeses(meses: number): Date {
-  const d = new Date();
-  d.setMonth(d.getMonth() - meses);
-  return d;
-}
+type Uso = [string, number];
+const servicios: { nombre: string; descripcion: string; duracionMin: number; precio: number; insumos: Uso[] }[] = [
+  { nombre: "Cambio de aceite y filtro", descripcion: "Reemplazo de aceite de motor y filtro de aceite.", duracionMin: 45, precio: 45000,
+    insumos: [["Aceite 5W30 sintético", 4], ["Filtro de aceite", 1]] },
+  { nombre: "Cambio de filtro de aire", descripcion: "Reemplazo del filtro de aire del motor.", duracionMin: 15, precio: 12000, insumos: [["Filtro de aire", 1]] },
+  { nombre: "Lavado básico", descripcion: "Lavado exterior con espuma activa, enjuague y secado.", duracionMin: 30, precio: 8000, insumos: [["Shampoo para lavado", 0.3]] },
+  { nombre: "Lavado premium", descripcion: "Lavado exterior e interior con aspirado y encerado.", duracionMin: 60, precio: 15000,
+    insumos: [["Shampoo para lavado", 0.5], ["Cera líquida", 0.2]] },
+  { nombre: "Alineación y balanceo", descripcion: "Alineación del tren delantero y balanceo computarizado.", duracionMin: 60, precio: 25000, insumos: [] },
+];
+
+const combos = [
+  { nombre: "Combo service completo", descripcion: "Cambio de aceite y filtro + filtro de aire + lavado básico.", duracionMin: 90, precio: 58000,
+    incluye: ["Cambio de aceite y filtro", "Cambio de filtro de aire", "Lavado básico"] },
+  { nombre: "Combo lavado + aceite", descripcion: "Cambio de aceite y filtro + lavado premium.", duracionMin: 105, precio: 55000,
+    incluye: ["Cambio de aceite y filtro", "Lavado premium"] },
+];
 
 async function main() {
-  // 1. Usuarios (contraseñas hasheadas, Clase 18)
-  const usuariosPorEmail = new Map<string, number>();
-  for (const { password, ...datos } of usuarios) {
+  const hoy = hoyAR();
+
+  // 1. Configuración general y horarios (CU-REP-05)
+  await prisma.configuracion.upsert({ where: { id: 1 }, update: {}, create: { id: 1, ...CONFIG_POR_DEFECTO } });
+  for (const h of HORARIOS_POR_DEFECTO) {
+    await prisma.horarioAtencion.upsert({ where: { diaSemana: h.diaSemana }, update: {}, create: h });
+  }
+
+  // 2. Usuarios (contraseñas hasheadas)
+  const usuarioId = new Map<string, number>();
+  for (const { password, ...u } of usuarios) {
     const passwordHash = await bcrypt.hash(password, 10);
-    const u = await prisma.usuario.upsert({
-      where: { email: datos.email },
-      update: { nombre: datos.nombre, rol: datos.rol, passwordHash },
-      create: { ...datos, passwordHash },
+    const r = await prisma.usuario.upsert({
+      where: { email: u.email },
+      update: { nombre: u.nombre, apellido: u.apellido, rol: u.rol, legajo: u.legajo, passwordHash, activo: true, intentosFallidos: 0, bloqueadoHasta: null },
+      create: { ...u, passwordHash },
     });
-    usuariosPorEmail.set(u.email, u.id);
+    usuarioId.set(u.email, r.id);
   }
+  const adminId = usuarioId.get("admin@sanjose.test")!;
+  const empleadoId = usuarioId.get("empleado@sanjose.test")!;
 
-  // 2. Clientes con sus vehículos (la ficha con el mismo email que una cuenta CLIENTE queda vinculada)
-  for (const { vehiculos, ...c } of clientes) {
-    const usuarioId = usuariosPorEmail.get(c.email) ?? null;
-    // Se busca la ficha por email; si no, por la patente de su auto (una base que viene
-    // de la migración de vehículos tiene los clientes viejos sin email).
-    const existente =
-      (await prisma.cliente.findUnique({ where: { email: c.email } })) ??
-      (await prisma.vehiculo.findUnique({ where: { patente: vehiculos[0].patente }, include: { cliente: true } }))?.cliente ??
-      null;
-    const cliente = existente
-      ? await prisma.cliente.update({ where: { id: existente.id }, data: { ...c, usuarioId } })
-      : await prisma.cliente.create({ data: { ...c, usuarioId } });
-    for (const { mesesDesdeService, ...v } of vehiculos) {
-      const datos = {
-        ...v,
-        fechaUltimoService: mesesDesdeService !== null ? haceMeses(mesesDesdeService) : null,
-        clienteId: cliente.id,
-      };
-      await prisma.vehiculo.upsert({ where: { patente: v.patente }, update: datos, create: datos });
+  // 3. Clientes y vehículos
+  for (const { vehiculos, cuenta, ...c } of clientes) {
+    const datos = { ...c, usuarioId: cuenta ? usuarioId.get(cuenta)! : null };
+    const cliente = await prisma.cliente.upsert({ where: { dni: c.dni }, update: datos, create: datos });
+    for (const v of vehiculos) {
+      await prisma.vehiculo.upsert({ where: { patente: v.patente }, update: {}, create: { ...v, clienteId: cliente.id } });
     }
   }
 
-  // 3. Servicios
-  for (const s of servicios) {
-    const existe = await prisma.servicio.findFirst({ where: { nombre: s.nombre } });
-    if (!existe) await prisma.servicio.create({ data: s });
-  }
-
-  const servicio = async (nombre: string) => (await prisma.servicio.findFirstOrThrow({ where: { nombre } })).id;
-  const vehiculo = async (patente: string) => prisma.vehiculo.findUniqueOrThrow({ where: { patente } });
-
-  // 4. Turnos de ayer, hoy y mañana
-  if ((await prisma.turno.count()) === 0) {
-    const hoy = hoyAR();
-    const plan = [
-      { fecha: sumarDias(hoy, -1), hora: "09:00", patente: "FGH452", servicios: ["Cambio de Aceite"], estado: "COMPLETADO" as const },
-      { fecha: sumarDias(hoy, -1), hora: "11:30", patente: "AB123CD", servicios: ["Lavado Premium"], estado: "COMPLETADO" as const },
-      { fecha: hoy, hora: "09:00", patente: "XTZ987", servicios: ["Alineación y Balanceo"], estado: "EN_PROCESO" as const },
-      { fecha: hoy, hora: "10:30", patente: "EF456GH", servicios: ["Lavado Premium"], estado: "CONFIRMADO" as const },
-      { fecha: hoy, hora: "15:00", patente: "AB123CD", servicios: ["Cambio de Aceite", "Lavado Básico"], estado: "PENDIENTE" as const },
-      { fecha: sumarDias(hoy, 1), hora: "10:00", patente: "AC987ZX", servicios: ["Limpieza Tapizados"], estado: "PENDIENTE" as const },
-    ];
-    for (const t of plan) {
-      const v = await vehiculo(t.patente);
-      await prisma.turno.create({
-        data: {
-          fecha: t.fecha,
-          hora: t.hora,
-          estado: t.estado,
-          clienteId: v.clienteId,
-          vehiculoId: v.id,
-          servicios: { create: await Promise.all(t.servicios.map(async (n) => ({ servicioId: await servicio(n) }))) },
-        },
-      });
-    }
-  }
-
-  // 5. Lavados "en el momento" de hoy, registrados por el empleado
-  if ((await prisma.lavado.count()) === 0) {
-    const empleadoId = usuariosPorEmail.get("empleado@sanjose.test")!;
-    const lavados = [
-      { patente: "FGH452", servicio: "Lavado Básico", observaciones: "Llegó sin turno" },
-      { patente: "XTZ987", servicio: "Lavado Premium", observaciones: null },
-    ];
-    for (const l of lavados) {
-      const s = await prisma.servicio.findFirstOrThrow({ where: { nombre: l.servicio } });
-      await prisma.lavado.create({
-        data: {
-          vehiculoId: (await vehiculo(l.patente)).id,
-          servicioId: s.id,
-          precio: s.precio,
-          observaciones: l.observaciones,
-          empleadoId,
-        },
-      });
-    }
-  }
-
-  // 6. Insumos con sus recetas (lo que consume cada servicio) y su carga inicial
-  const insumos = [
-    { nombre: "Aceite sintético 5W-30", unidad: "litros", stock: 40, stockMinimo: 12 },
-    { nombre: "Filtro de aceite", unidad: "unidades", stock: 6, stockMinimo: 5 },
-    { nombre: "Filtro de aire", unidad: "unidades", stock: 3, stockMinimo: 4 },
-    { nombre: "Shampoo para autos", unidad: "litros", stock: 18, stockMinimo: 5 },
-    { nombre: "Cera líquida", unidad: "litros", stock: 6, stockMinimo: 2 },
-  ];
+  // 4. Insumos (el stock inicial queda como movimiento de ingreso)
+  const hace60 = sumarDias(hoy, -60);
+  const insumoId = new Map<string, number>();
   for (const i of insumos) {
-    const existe = await prisma.insumo.findUnique({ where: { nombre: i.nombre } });
-    if (!existe) {
-      await prisma.insumo.create({ data: { ...i, movimientos: { create: { cantidad: i.stock, motivo: "Carga inicial" } } } });
-    }
+    const existente = await prisma.insumo.findUnique({ where: { nombre_marca: { nombre: i.nombre, marca: i.marca } } });
+    const r =
+      existente ??
+      (await prisma.insumo.create({
+        data: {
+          nombre: i.nombre, marca: i.marca, unidad: i.unidad, stockActual: i.stock, umbralMinimo: i.umbral,
+          intervaloKm: i.intervaloKm, intervaloMeses: i.intervaloMeses,
+          movimientos: {
+            create: {
+              tipo: "INGRESO", cantidad: i.stock, stockResultante: i.stock, observacion: "Stock inicial",
+              fechaIngreso: hace60, usuarioId: adminId, fecha: new Date(`${hace60}T07:00:00-03:00`),
+            },
+          },
+        },
+      }));
+    insumoId.set(i.nombre, r.id);
   }
-  const insumo = async (nombre: string) => (await prisma.insumo.findUniqueOrThrow({ where: { nombre } })).id;
-  const recetas: Record<string, [string, number][]> = {
-    "Cambio de Aceite": [["Aceite sintético 5W-30", 4], ["Filtro de aceite", 1], ["Filtro de aire", 1]],
-    "Lavado Premium": [["Shampoo para autos", 0.5], ["Cera líquida", 0.2]],
-    "Lavado Básico": [["Shampoo para autos", 0.3]],
-  };
-  for (const [servicioNombre, items] of Object.entries(recetas)) {
-    const servicioId = await servicio(servicioNombre);
-    if ((await prisma.servicioInsumo.count({ where: { servicioId } })) > 0) continue;
-    for (const [insumoNombre, cantidad] of items) {
-      await prisma.servicioInsumo.create({ data: { servicioId, insumoId: await insumo(insumoNombre), cantidad } });
+
+  // 5. Servicios y combos con su historial de precios (CU-SER-03 / CU-SER-04)
+  const servicioId = new Map<string, number>();
+  for (const s of servicios) {
+    const r =
+      (await prisma.servicio.findUnique({ where: { nombre: s.nombre } })) ??
+      (await prisma.servicio.create({
+        data: {
+          nombre: s.nombre, descripcion: s.descripcion, duracionMin: s.duracionMin,
+          precios: {
+            create: [
+              { precio: Math.round(s.precio * 0.85), vigenteDesde: sumarDias(hoy, -120), usuarioId: adminId },
+              { precio: s.precio, vigenteDesde: sumarDias(hoy, -30), usuarioId: adminId },
+            ],
+          },
+          insumos: { create: s.insumos.map(([n, cantidad]) => ({ insumoId: insumoId.get(n)!, cantidad })) },
+        },
+      }));
+    servicioId.set(s.nombre, r.id);
+  }
+  for (const c of combos) {
+    const r =
+      (await prisma.servicio.findUnique({ where: { nombre: c.nombre } })) ??
+      (await prisma.servicio.create({
+        data: {
+          nombre: c.nombre, descripcion: c.descripcion, tipo: "COMBO", duracionMin: c.duracionMin,
+          precios: {
+            create: [
+              { precio: Math.round(c.precio * 0.85), vigenteDesde: sumarDias(hoy, -120), usuarioId: adminId },
+              { precio: c.precio, vigenteDesde: sumarDias(hoy, -30), usuarioId: adminId },
+            ],
+          },
+          incluye: { create: c.incluye.map((n) => ({ servicioId: servicioId.get(n)! })) },
+        },
+      }));
+    servicioId.set(c.nombre, r.id);
+  }
+
+  // 6. Turnos e historial (solo con la tabla vacía)
+  if ((await prisma.turno.count()) > 0) {
+    console.log("Seed: ya había turnos, no se generan de nuevo");
+    return;
+  }
+  const vehiculos = await prisma.vehiculo.findMany({ orderBy: { id: "asc" } });
+  const lista = [...servicioId.entries()];
+  const abierto = (f: string) => diaSemana(f) !== 0;
+  const horasSemana = ["08:00", "09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00"];
+  const horasSabado = ["08:00", "09:00", "10:00", "10:30"];
+  const precioEn = async (id: number, fecha: string) =>
+    (
+      (await prisma.precioServicio.findFirst({ where: { servicioId: id, vigenteDesde: { lte: fecha } }, orderBy: { vigenteDesde: "desc" } })) ??
+      (await prisma.precioServicio.findFirstOrThrow({ where: { servicioId: id }, orderBy: { vigenteDesde: "asc" } }))
+    ).precio;
+
+  let n = 0;
+  for (let d = -60; d <= 14; d++) {
+    const fecha = sumarDias(hoy, d);
+    if (!abierto(fecha)) continue;
+    const porDia = d === 0 ? 4 : 1 + (n % 3 === 0 ? 1 : 0);
+    const horas = diaSemana(fecha) === 6 ? horasSabado : horasSemana;
+    for (let k = 0; k < porDia; k++, n++) {
+      const v = vehiculos[n % vehiculos.length];
+      const [nombre, sid] = lista[n % lista.length];
+      const s = await prisma.servicio.findUniqueOrThrow({ where: { id: sid }, include: { incluye: true } });
+      const hora = horas[(n + k * 2) % horas.length];
+      const pasado = d < 0;
+      const cancelado = pasado && n % 9 === 0;
+      const turno = await prisma.turno.create({
+        data: {
+          fecha, hora, duracionMin: s.duracionMin, precio: await precioEn(sid, fecha),
+          estado: cancelado ? "CANCELADO" : pasado ? "REALIZADO" : d === 0 && k === 0 ? "EN_CURSO" : "CONFIRMADO",
+          canal: n % 3 === 0 ? "TELEFONO" : "WEB",
+          motivoCancelacion: cancelado ? "El cliente no puede asistir" : null,
+          fechaCancelacion: cancelado ? new Date(`${fecha}T07:30:00-03:00`) : null,
+          clienteId: v.clienteId, vehiculoId: v.id, servicioId: sid,
+        },
+      });
+      if (!pasado || cancelado) continue;
+
+      // Registro técnico (CU-SER-01) con descuento de insumos (CU-SER-05)
+      const componentes = s.tipo === "COMBO" ? s.incluye.map((x) => x.servicioId) : [sid];
+      const usos = await prisma.servicioInsumo.findMany({ where: { servicioId: { in: componentes } }, include: { insumo: true } });
+      const km = v.km - (60 + d) * 25;
+      const kms = usos.map((u) => u.insumo.intervaloKm).filter((x): x is number => x !== null);
+      const meses = usos.map((u) => u.insumo.intervaloMeses).filter((x): x is number => x !== null);
+      const detalle = await prisma.detalleServicio.create({
+        data: {
+          fechaRealizacion: fecha, kmAlMomento: km, total: turno.precio,
+          kmProximoService: kms.length ? km + Math.min(...kms) : null,
+          fechaProximoService: meses.length ? sumarMeses(fecha, Math.min(...meses)) : null,
+          vehiculoId: v.id, empleadoId: n % 2 ? empleadoId : adminId, turnoId: turno.id,
+          observaciones: n % 4 === 0 ? `Se realizó ${nombre.toLowerCase()} sin novedades.` : null,
+          items: { create: { servicioId: sid, precio: turno.precio } },
+        },
+      });
+      for (const u of usos) {
+        const ins = await prisma.insumo.update({ where: { id: u.insumoId }, data: { stockActual: { decrement: u.cantidad } } });
+        await prisma.movimientoStock.create({
+          data: {
+            insumoId: u.insumoId, tipo: "EGRESO", cantidad: u.cantidad.negated(), stockResultante: ins.stockActual,
+            detalleId: detalle.id, usuarioId: detalle.empleadoId, fecha: new Date(`${fecha}T${hora}:00-03:00`),
+          },
+        });
+        await prisma.detalleInsumo.create({ data: { detalleId: detalle.id, insumoId: u.insumoId, cantidad: u.cantidad } });
+      }
+      if (kms.length || meses.length) {
+        await prisma.vehiculo.update({
+          where: { id: v.id },
+          data: { kmProximoService: detalle.kmProximoService, fechaProximoService: detalle.fechaProximoService },
+        });
+      }
     }
   }
 
-  console.log("Seed completado: usuarios por rol, clientes con vehículos, servicios, turnos, lavados e insumos.");
+  // Reposición de stock (CU-SER-07). Se dejan dos insumos bajo el umbral para la demo.
+  const hace10 = sumarDias(hoy, -10);
+  for (const i of await prisma.insumo.findMany()) {
+    if (["Aceite 15W40 mineral", "Filtro de aire"].includes(i.nombre)) continue;
+    if (Number(i.stockActual) >= Number(i.umbralMinimo) * 2) continue;
+    const cantidad = Math.ceil(Number(i.umbralMinimo) * 3 - Number(i.stockActual));
+    const r = await prisma.insumo.update({ where: { id: i.id }, data: { stockActual: { increment: cantidad } } });
+    await prisma.movimientoStock.create({
+      data: {
+        insumoId: i.id, tipo: "INGRESO", cantidad, stockResultante: r.stockActual, proveedor: "Distribuidora La Plata",
+        remito: "R-0001-000123", costoUnitario: 9000, fechaIngreso: hace10, usuarioId: adminId, fecha: new Date(`${hace10}T07:00:00-03:00`),
+      },
+    });
+  }
+
+  // Un feriado bloqueado más adelante (CU-AGE-06)
+  const feriado = Array.from({ length: 30 }, (_, i) => sumarDias(hoy, 20 + i)).find(abierto)!;
+  await prisma.bloqueo.create({ data: { fechaDesde: feriado, fechaHasta: feriado, motivo: "FERIADO", descripcion: "Feriado nacional" } });
+
+  console.log(`Seed: ${await prisma.turno.count()} turnos, ${await prisma.detalleServicio.count()} servicios realizados`);
 }
 
 main()
+  .then(() => console.log("Seed completo"))
   .catch((e) => {
     console.error(e);
     process.exit(1);
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => prisma.$disconnect());

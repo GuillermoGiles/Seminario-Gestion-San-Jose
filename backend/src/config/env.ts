@@ -1,3 +1,4 @@
+import "dotenv/config";
 function obligatorio(nombre: string): string {
   const valor = process.env[nombre];
   if (!valor) {

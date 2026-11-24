@@ -1,40 +1,47 @@
 import { Request, Response } from "express";
 import * as servicioService from "../services/servicio.service";
+import * as detalleService from "../services/detalle.service";
 
+const id = (req: Request) => Number(req.params.id);
+
+// ── CU-SER-03 Catálogo ──
 export async function getAll(req: Request, res: Response) {
-  const tipo = typeof req.query.tipo === "string" ? req.query.tipo : undefined;
-  const servicios = await servicioService.findAll(tipo);
-  res.json(servicios);
+  res.json(await servicioService.findAll(req.query as never));
 }
-
 export async function getById(req: Request, res: Response) {
-  const servicio = await servicioService.findById(Number(req.params.id));
-  if (!servicio) {
-    res.status(404).json({ error: "Servicio no encontrado" });
-    return;
-  }
-  res.json(servicio);
+  res.json(await servicioService.findById(id(req)));
 }
-
 export async function create(req: Request, res: Response) {
-  const nuevo = await servicioService.create(req.body);
-  res.status(201).json(nuevo);
+  res.status(201).json(await servicioService.create(req.body, req.usuario!.id));
 }
-
 export async function update(req: Request, res: Response) {
-  const actualizado = await servicioService.update(Number(req.params.id), req.body);
-  if (!actualizado) {
-    res.status(404).json({ error: "Servicio no encontrado" });
-    return;
-  }
-  res.json(actualizado);
+  res.json(await servicioService.update(id(req), req.body));
+}
+export async function cambiarEstado(req: Request, res: Response) {
+  res.json(await servicioService.cambiarEstado(id(req), req.body.activo, req.body.confirmar));
 }
 
-export async function remove(req: Request, res: Response) {
-  const ok = await servicioService.remove(Number(req.params.id));
-  if (!ok) {
-    res.status(404).json({ error: "Servicio no encontrado" });
-    return;
-  }
-  res.status(204).send();
+// ── CU-SER-04 Precios ──
+export async function grillaPrecios(_req: Request, res: Response) {
+  res.json(await servicioService.grillaPrecios());
+}
+export async function actualizarPrecio(req: Request, res: Response) {
+  res.status(201).json(await servicioService.actualizarPrecio(req.body, req.usuario!.id));
+}
+export async function ajustePorcentual(req: Request, res: Response) {
+  res.status(201).json(await servicioService.ajustePorcentual(req.body, req.usuario!.id));
+}
+
+// ── CU-SER-01 / CU-SER-02 Servicios realizados ──
+export async function empleados(_req: Request, res: Response) {
+  res.json(await detalleService.empleados());
+}
+export async function preparar(req: Request, res: Response) {
+  res.json(await detalleService.preparar(Number(req.params.vehiculoId)));
+}
+export async function registrar(req: Request, res: Response) {
+  res.status(201).json(await detalleService.registrar(req.body, req.usuario!));
+}
+export async function historial(req: Request, res: Response) {
+  res.json(await detalleService.historial(Number(req.params.vehiculoId), req.query as never, req.usuario!));
 }
