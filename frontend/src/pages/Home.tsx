@@ -1,7 +1,7 @@
 import { Link, Navigate } from 'react-router-dom';
 import { Col, Container, Row } from 'react-bootstrap';
 import { FiBell, FiCalendar, FiClock, FiMapPin, FiPhone, FiTool } from 'react-icons/fi';
-import foto from '../assets/hero.png';
+import foto from '../assets/taller.jpg';
 import { useAuth } from '../hooks/useAuth';
 import { useFetch } from '../hooks/useFetch';
 import { DIAS_SEMANA, pesos } from '../utils/formato';

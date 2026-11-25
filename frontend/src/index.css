@@ -222,7 +222,7 @@ button.fila { width: 100%; border: 0; border-bottom: 1px solid var(--border); te
 .resumen-total { font-family: var(--font-display); font-weight: 900; font-size: 2rem; }
 
 /* ---------- Inicio público ---------- */
-.hero { position: relative; overflow: hidden; border-radius: 28px; padding: clamp(2rem, 5vw, 4.5rem); color: #fff; background-size: cover; background-position: center; min-height: 460px; display: flex; flex-direction: column; justify-content: flex-end; }
+.hero { position: relative; overflow: hidden; border-radius: 28px; padding: clamp(2rem, 5vw, 4.5rem); color: #fff; background-size: cover; background-position: center 45%; min-height: 460px; display: flex; flex-direction: column; justify-content: flex-end; }
 .hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(46, 37, 32, .85) 0%, rgba(46, 37, 32, .45) 70%, rgba(46, 37, 32, .2)); }
 .hero > * { position: relative; }
 .hero h1 { color: #fff; font-weight: 900; font-size: clamp(2.4rem, 5vw, 4.4rem); line-height: 1.02; max-width: 14ch; margin-bottom: 1rem; }
