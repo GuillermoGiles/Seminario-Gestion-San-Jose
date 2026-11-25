@@ -1,6 +1,6 @@
 # Sistema de Gestión Integral "San José"
 
-**Seminario Integrador 2026 · UTN FRLP · Grupo 10**
+**Seminario Integrador 2026 · UTN FRLP · Grupo 10** · Demo: <https://gestion-san-jose.vercel.app>
 
 Sistema web para el lavadero y lubricentro "San José" (La Plata): turnos online, ficha técnica e historial de cada vehículo, registro de servicios con descuento automático de insumos, control de stock, notificaciones por correo y reportes para la administración.
 
