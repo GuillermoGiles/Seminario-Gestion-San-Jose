@@ -104,7 +104,7 @@ export function VehiculoForm() {
             {clientes.loading ? <Cargando texto="Cargando clientes..." /> : (
               <Row className="g-2">
                 <Col md={5}>
-                  <Form.Control placeholder="Filtrar por apellido o DNI" value={filtroCliente} onChange={(e) => setFiltroCliente(e.target.value)} aria-label="Filtrar clientes" />
+                  <Form.Group controlId="v-cliente-filtro"><Form.Control placeholder="Filtrar por apellido o DNI" value={filtroCliente} onChange={(e) => setFiltroCliente(e.target.value)} aria-label="Filtrar clientes" /></Form.Group>
                 </Col>
                 <Col md={7}>
                   <Form.Select

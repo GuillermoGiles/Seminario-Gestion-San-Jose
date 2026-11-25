@@ -101,7 +101,7 @@ export function NuevoTurno({ modo }: { modo: 'cliente' | 'admin' }) {
               <Col lg={12}>
                 <Campo id="t-cliente" label="Cliente" obligatorio error={errores.clienteId}>
                   <Row className="g-2">
-                    <Col md={4}><Form.Control placeholder="Filtrar por apellido o DNI" value={filtroCliente} onChange={(e) => setFiltroCliente(e.target.value)} aria-label="Filtrar clientes" /></Col>
+                    <Col md={4}><Form.Group controlId="t-cliente-filtro"><Form.Control placeholder="Filtrar por apellido o DNI" value={filtroCliente} onChange={(e) => setFiltroCliente(e.target.value)} aria-label="Filtrar clientes" /></Form.Group></Col>
                     <Col md={8}>
                       <Form.Select value={clienteId ?? ''} isInvalid={!!errores.clienteId} onChange={(e) => { setClienteId(e.target.value ? Number(e.target.value) : null); setVehiculoId(null); }}>
                         <option value="">Elegí el cliente...</option>
