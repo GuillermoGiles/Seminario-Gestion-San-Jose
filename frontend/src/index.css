@@ -16,6 +16,7 @@
   --primary-soft: #fcece6;
   --teal: #1f6e6c;
   --teal-soft: #e8f3f1;
+  --teal-fill: #1f6e6c; /* fondo con texto blanco (botones, día elegido) */
   --amber: #b7791f;
   --amber-soft: #fbf1dc;
   --danger: #c0392b;
@@ -60,7 +61,7 @@ a { color: var(--teal); }
 .btn-sgi { background: var(--primary); color: #fff; box-shadow: 0 6px 16px -8px rgba(217, 90, 62, .7); }
 .btn-sgi:hover { background: var(--primary-hover); color: #fff; }
 .btn-sgi:disabled { opacity: .6; cursor: not-allowed; }
-.btn-sgi-teal { background: var(--teal); color: #fff; }
+.btn-sgi-teal { background: var(--teal-fill); color: #fff; }
 .btn-sgi-teal:hover { background: #185a58; color: #fff; }
 .btn-sgi-outline { background: var(--surface); color: var(--ink); border-color: var(--border); }
 .btn-sgi-outline:hover { border-color: var(--ink); color: var(--ink); }
@@ -165,6 +166,7 @@ button.fila { width: 100%; border: 0; border-bottom: 1px solid var(--border); te
   .btn-menu { display: inline-flex; }
   .topbar { padding: 0 1rem; }
   .topbar-fecha { display: none; }
+  .topbar .btn-tema { margin-left: auto; }
 }
 
 /* ---------- Marca ---------- */
@@ -216,7 +218,7 @@ button.fila { width: 100%; border: 0; border-bottom: 1px solid var(--border); te
 .opcion:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
 .opcion-precio { font-family: var(--font-display); font-weight: 900; font-size: 1.4rem; }
 .paso { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--border); font-size: .8rem; font-weight: 700; color: var(--primary); margin-right: .6rem; }
-.resumen-turno { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.5rem 1.75rem; border-radius: var(--radius); background: var(--teal); color: #fff; }
+.resumen-turno { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.5rem 1.75rem; border-radius: var(--radius); background: var(--teal-fill); color: #fff; }
 .resumen-turno h4 { color: #fff; margin: 0; }
 .resumen-turno small { color: rgba(255, 255, 255, .75); }
 .resumen-total { font-family: var(--font-display); font-weight: 900; font-size: 2rem; }
@@ -262,14 +264,14 @@ button.fila { width: 100%; border: 0; border-bottom: 1px solid var(--border); te
 .calendario-dia { aspect-ratio: 1 / 1; min-height: 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); font: inherit; font-weight: 700; color: var(--ink); }
 .calendario-dia small { font-size: .62rem; font-weight: 600; color: var(--teal); }
 .calendario-dia.disponible:hover { border-color: var(--teal); }
-.calendario-dia.elegido { border-color: var(--teal); background: var(--teal); color: #fff; }
+.calendario-dia.elegido { border-color: var(--teal-fill); background: var(--teal-fill); color: #fff; }
 .calendario-dia.elegido small { color: #fff; }
 .calendario-dia.sin-lugar { background: var(--danger-soft); color: var(--danger); }
 .calendario-dia:disabled { opacity: .4; cursor: not-allowed; background: var(--surface-2); }
 .franjas { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5rem; }
 .franja { padding: .6rem .4rem; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); font: inherit; font-weight: 700; color: var(--ink); text-align: center; }
 .franja:hover:not(:disabled) { border-color: var(--teal); }
-.franja.elegida { background: var(--teal); border-color: var(--teal); color: #fff; }
+.franja.elegida { background: var(--teal-fill); border-color: var(--teal-fill); color: #fff; }
 .franja:disabled { background: var(--surface-2); color: var(--muted); text-decoration: line-through; cursor: not-allowed; }
 .franja small { display: block; font-size: .62rem; font-weight: 600; text-decoration: none; }
 .leyenda { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .78rem; color: var(--ink-2); }
@@ -309,4 +311,81 @@ button.fila { width: 100%; border: 0; border-bottom: 1px solid var(--border); te
 }
 @media (max-width: 767px) {
   .page { padding: 1.25rem 1rem 2rem; }
+}
+
+/* ---------- Selector de mes (reportes) ---------- */
+.selector-mes { display: inline-flex; align-items: center; gap: .5rem; }
+.selector-mes .form-select { width: auto; min-width: 12.5rem; padding-top: .55rem; padding-bottom: .55rem; font-weight: 700; text-align: center; text-align-last: center; }
+.btn-tema:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ---------- Configuración: políticas fijas ---------- */
+.lista-seguridad { padding-left: 1.1rem; display: grid; gap: .4rem; font-size: .92rem; }
+
+/* ---------- Botón de tema claro / oscuro ---------- */
+.btn-tema { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; transition: border-color .15s, background-color .15s; }
+.btn-tema:hover { border-color: var(--teal); }
+.btn-tema-flotante { position: fixed; top: 1rem; right: 1rem; z-index: 50; box-shadow: var(--shadow); }
+.sidebar .btn-tema { background: transparent; border-color: rgba(255, 255, 255, .15); color: var(--sidebar-ink); }
+
+/* ---------- Tema oscuro (accesibilidad: menos brillo, misma identidad) ----------
+   Se activa con data-tema="oscuro" en <html> (botón de la barra o preferencia del sistema).
+   Los colores de texto mantienen un contraste mínimo de 4,5:1 (WCAG AA). */
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+  --bg: #1a1614;
+  --surface: #24201d;
+  --surface-2: #2e2825;
+  --border: #3d3531;
+  --ink: #f2ebe6;
+  --ink-2: #d3c9c3;
+  --muted: #a89e97;
+  --primary-soft: #3d241d;
+  --teal: #5cbab4;
+  --teal-soft: #16302e;
+  --teal-fill: #1f6e6c;
+  --amber: #e3a94f;
+  --amber-soft: #352a17;
+  --danger: #f07a69;
+  --danger-soft: #3d201c;
+  --sidebar: #120f0d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -12px rgba(0, 0, 0, .6);
+  --bs-body-color: var(--ink);
+  --bs-body-bg: var(--bg);
+  --bs-border-color: var(--border);
+  --bs-secondary-color: var(--muted);
+  --bs-link-color: var(--teal);
+  --bs-link-color-rgb: 92, 186, 180;
+  --bs-link-hover-color: #8ad3ce;
+  --bs-tertiary-bg: var(--surface-2);
+}
+[data-tema="oscuro"] .btn-sgi-teal:hover { background: #26807d; }
+[data-tema="oscuro"] .btn-sgi-danger:hover { background: #4a2620; }
+[data-tema="oscuro"] .chip { border-color: #6b3427; background: var(--primary-soft); color: #f09a84; }
+[data-tema="oscuro"] .estado-completado,
+[data-tema="oscuro"] .alert-success { background: #1c3324; color: #8fd0a3; }
+[data-tema="oscuro"] .alert-danger { color: #f5a99e; }
+[data-tema="oscuro"] .alert-warning { color: #f0cd8a; }
+[data-tema="oscuro"] .alert-info { color: #9fdcd6; }
+[data-tema="oscuro"] .patente { background: var(--surface-2); border-color: var(--ink-2); }
+[data-tema="oscuro"] a.fila:hover,
+[data-tema="oscuro"] button.fila:hover,
+[data-tema="oscuro"] .fila.clickable:hover,
+[data-tema="oscuro"] .table-sgi tbody tr:hover td { background: var(--surface-2); }
+[data-tema="oscuro"] .form-control,
+[data-tema="oscuro"] .form-select { background-color: var(--surface-2); color: var(--ink); }
+[data-tema="oscuro"] .form-control::placeholder { color: #857b75; }
+[data-tema="oscuro"] .form-control:disabled,
+[data-tema="oscuro"] .form-select:disabled,
+[data-tema="oscuro"] .form-control[readonly] { background-color: var(--surface); color: var(--muted); }
+[data-tema="oscuro"] .topbar { background: rgba(26, 22, 20, .92); }
+[data-tema="oscuro"] .navbar-sgi { background: rgba(26, 22, 20, .94); }
+[data-tema="oscuro"] .semana-turno.REALIZADO { border-color: #8fd0a3; background: #1c3324; }
+[data-tema="oscuro"] .semana-bloqueo { background: repeating-linear-gradient(45deg, var(--surface-2), var(--surface-2) 6px, #3a332f 6px, #3a332f 12px); }
+[data-tema="oscuro"] .comprobante { background: var(--surface); }
+[data-tema="oscuro"] .modal-content { background: var(--surface); color: var(--ink); }
+[data-tema="oscuro"] .table { --bs-table-bg: transparent; --bs-table-color: var(--ink); }
+[data-tema="oscuro"] .recharts-cartesian-axis-tick-value { fill: var(--ink-2); }
+[data-tema="oscuro"] .recharts-default-tooltip { background: var(--surface) !important; border-color: var(--border) !important; color: var(--ink); }
+@media print {
+  :root[data-tema="oscuro"] { --bg: #fff; --surface: #fff; --ink: #000; --ink-2: #333; --muted: #555; --border: #ccc; }
 }

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma, num } from "../config/prisma";
 import { AppError } from "../errors/AppError";
 import { hoyAR } from "../utils/fechas";
+import { exigirCantidadValida } from "../utils/unidades";
 import type { ServicioCreate, ServicioUpdate } from "../validations/servicio.validation";
 import { precioVigente, preciosVigentes } from "./precio.service";
 
@@ -49,8 +50,12 @@ async function validarRelaciones(datos: ServicioUpdate, id?: number) {
     }
   }
   if (datos.insumos.length) {
-    const n = await prisma.insumo.count({ where: { id: { in: datos.insumos.map((i) => i.insumoId) } } });
-    if (n !== datos.insumos.length) throw new AppError(400, "Algún insumo no existe", { campo: "insumos" });
+    const insumos = await prisma.insumo.findMany({ where: { id: { in: datos.insumos.map((i) => i.insumoId) } } });
+    if (insumos.length !== datos.insumos.length) throw new AppError(400, "Algún insumo no existe", { campo: "insumos" });
+    for (const item of datos.insumos) {
+      const i = insumos.find((x) => x.id === item.insumoId)!;
+      exigirCantidadValida(i.unidad, item.cantidad, "insumos", "La cantidad", i.nombre);
+    }
   }
 }
 
@@ -72,7 +77,7 @@ export async function create(datos: ServicioCreate, usuarioId: number) {
 }
 
 async function turnosFuturos(servicioId: number) {
-  return prisma.turno.count({ where: { servicioId, fecha: { gte: hoyAR() }, estado: { in: ["CONFIRMADO", "A_REPROGRAMAR"] } } });
+  return prisma.turno.count({ where: { servicios: { some: { servicioId } }, fecha: { gte: hoyAR() }, estado: { in: ["CONFIRMADO", "A_REPROGRAMAR"] } } });
 }
 
 /** A1: desactivar un servicio con turnos futuros pide confirmación (los turnos se conservan). */

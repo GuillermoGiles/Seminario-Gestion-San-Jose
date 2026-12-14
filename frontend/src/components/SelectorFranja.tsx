@@ -26,9 +26,10 @@ function moverMes(mes: string, delta: number) {
  * las próximas 3 fechas. Se usa en la reserva, la asignación manual y la reprogramación.
  */
 export function SelectorFranja({
-  servicioId, valor, onChange, actual,
+  servicioIds, valor, onChange, actual,
 }: {
-  servicioId: number | null;
+  /** Servicios del turno: la duración de la franja es la suma de todos. */
+  servicioIds: number[];
   valor: FranjaElegida | null;
   onChange: (v: FranjaElegida | null) => void;
   /** Turno que se está reprogramando (se marca como "actual"). */
@@ -37,16 +38,17 @@ export function SelectorFranja({
   // Al reprogramar, el calendario abre en el mes del turno actual (si todavía no pasó)
   const [mes, setMes] = useState(mesDe(valor?.fecha ?? (actual && actual.fecha > hoyAR() ? actual.fecha : hoyAR())));
   const [dia, setDia] = useState<string | null>(valor?.fecha ?? null);
-  const calendario = useFetch<{ mes: string; dias: DiaMes[] }>(servicioId ? `/agenda/disponibilidad/mes?servicioId=${servicioId}&mes=${mes}` : null);
-  const franjas = useFetch<Disponibilidad>(servicioId && dia ? `/agenda/disponibilidad?servicioId=${servicioId}&fecha=${dia}` : null);
+  const ids = servicioIds.join(',');
+  const calendario = useFetch<{ mes: string; dias: DiaMes[] }>(ids ? `/agenda/disponibilidad/mes?servicioIds=${ids}&mes=${mes}` : null);
+  const franjas = useFetch<Disponibilidad>(ids && dia ? `/agenda/disponibilidad?servicioIds=${ids}&fecha=${dia}` : null);
 
-  // Si cambia el servicio, se descarta el horario elegido (la duración cambia las franjas)
+  // Si cambian los servicios, se descarta el horario elegido (la duración cambia las franjas)
   useEffect(() => {
     onChange(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [servicioId]);
+  }, [ids]);
 
-  if (!servicioId) return <p className="text-muted mb-0">Elegí primero el servicio para ver los horarios.</p>;
+  if (!ids) return <p className="text-muted mb-0">Elegí primero al menos un servicio para ver los horarios.</p>;
 
   const dias = calendario.data?.dias ?? [];
   const primerDia = dias.length ? new Date(`${dias[0].fecha}T12:00:00Z`).getUTCDay() : 0;
@@ -145,7 +147,7 @@ export function SelectorFranja({
                 })}
               </div>
             )}
-            <p className="small text-muted mt-3 mb-0">Duración del servicio: {franjas.data.servicio.duracionMin} min.</p>
+            <p className="small text-muted mt-3 mb-0">Duración {franjas.data.servicios.length > 1 ? 'total de los servicios' : 'del servicio'}: {franjas.data.duracionMin} min.</p>
           </>
         )}
       </div>

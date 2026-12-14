@@ -5,6 +5,7 @@ import { MIN_TURNOS_REPRESENTATIVO } from "../config/negocio";
 import { aHora, aMinutos, diaSemana, diasDelMes, fechaDMA, horaActualAR, hoyAR, sumarDias, sumarMeses } from "../utils/fechas";
 import * as configuracion from "./configuracion.service";
 import { estadoInsumo } from "./insumo.service";
+import { nombresServicios, serviciosDelTurno } from "../utils/turnoServicios";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Módulo 5 · Reportes (consultas de solo lectura)
@@ -40,7 +41,7 @@ export async function turnos(f: { desde: string; hasta: string; estados?: Estado
   const where: Prisma.TurnoWhereInput = {
     fecha: { gte: f.desde, lte: f.hasta },
     estado: f.estados?.length ? { in: f.estados } : undefined,
-    servicioId: f.servicioId,
+    servicios: f.servicioId ? { some: { servicioId: f.servicioId } } : undefined,
   };
   const [lista, serviciosRealizados] = await Promise.all([
     prisma.turno.findMany({
@@ -48,7 +49,7 @@ export async function turnos(f: { desde: string; hasta: string; estados?: Estado
       include: {
         cliente: { select: { nombre: true, apellido: true } },
         vehiculo: { select: { patente: true } },
-        servicio: { select: { nombre: true } },
+        servicios: serviciosDelTurno,
       },
       orderBy: [{ fecha: "desc" }, { hora: "desc" }],
     }),
@@ -65,7 +66,7 @@ export async function turnos(f: { desde: string; hasta: string; estados?: Estado
     hora: t.hora,
     cliente: `${t.cliente.apellido}, ${t.cliente.nombre}`,
     patente: t.vehiculo.patente,
-    servicio: t.servicio.nombre,
+    servicio: nombresServicios(t.servicios),
     estado: t.estado,
     importe: num(t.precio),
   }));
@@ -100,7 +101,7 @@ export async function ocupacion(anio: number, mes: number) {
     configuracion.obtener(),
     prisma.turno.findMany({
       where: { fecha: { gte: desde, lte: hasta }, estado: { not: "CANCELADO" } },
-      include: { servicio: { select: { nombre: true } } },
+      include: { servicios: serviciosDelTurno },
     }),
     prisma.bloqueo.findMany({ where: { fechaDesde: { lte: hasta }, fechaHasta: { gte: desde } } }),
   ]);
@@ -127,7 +128,8 @@ export async function ocupacion(anio: number, mes: number) {
   for (const t of lista) {
     const h = Math.floor(aMinutos(t.hora) / 60);
     porHora.set(h, (porHora.get(h) ?? 0) + 1);
-    porServicio.set(t.servicio.nombre, (porServicio.get(t.servicio.nombre) ?? 0) + 1);
+    // Un turno con varios servicios suma uno a cada servicio
+    for (const s of t.servicios) porServicio.set(s.servicio.nombre, (porServicio.get(s.servicio.nombre) ?? 0) + 1);
     porDia.set(t.fecha, (porDia.get(t.fecha) ?? 0) + 1);
   }
   const franjas = [...porHora.entries()].sort((a, b) => a[0] - b[0]).map(([h, n]) => ({ franja: `${aHora(h * 60)} – ${aHora((h + 1) * 60)}`, turnos: n }));
@@ -220,7 +222,7 @@ export async function panel() {
   const [turnosHoy, insumos, realizadosMes, notifError] = await Promise.all([
     prisma.turno.findMany({
       where: { fecha: hoy, estado: { not: "CANCELADO" } },
-      include: { cliente: { select: { nombre: true, apellido: true } }, vehiculo: { select: { patente: true } }, servicio: { select: { nombre: true } } },
+      include: { cliente: { select: { nombre: true, apellido: true } }, vehiculo: { select: { patente: true } }, servicios: serviciosDelTurno },
       orderBy: { hora: "asc" },
     }),
     prisma.insumo.findMany({ where: { activo: true } }),
@@ -244,7 +246,7 @@ export async function panel() {
         hora: t.hora,
         patente: t.vehiculo.patente,
         cliente: `${t.cliente.apellido}, ${t.cliente.nombre}`,
-        servicio: t.servicio.nombre,
+        servicio: nombresServicios(t.servicios),
         estado: t.estado,
       })),
   };
@@ -256,7 +258,7 @@ export async function panelCliente(clienteId: number) {
   const [turnos, vehiculos] = await Promise.all([
     prisma.turno.findMany({
       where: { clienteId, fecha: { gte: hoy }, estado: { in: ["CONFIRMADO", "EN_CURSO", "A_REPROGRAMAR"] } },
-      include: { vehiculo: { select: { patente: true } }, servicio: { select: { nombre: true } } },
+      include: { vehiculo: { select: { patente: true } }, servicios: serviciosDelTurno },
       orderBy: [{ fecha: "asc" }, { hora: "asc" }],
       take: 5,
     }),

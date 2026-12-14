@@ -65,11 +65,19 @@ export interface Vehiculo {
   cliente?: FichaClienteResumen;
 }
 
+/** Un servicio dentro de un turno (un turno puede tener varios). */
+export interface ServicioDeTurno {
+  servicioId: number;
+  precio: number | string;
+  duracionMin: number;
+  servicio: { id: number; nombre: string };
+}
+
 export interface TurnoResumen {
   id: number;
   fecha: string;
   hora: string;
-  servicio: { id?: number; nombre: string; duracionMin?: number };
+  servicios: ServicioDeTurno[];
   vehiculo?: { id?: number; patente: string; marca?: string; modelo?: string };
   estado?: EstadoTurno;
 }
@@ -103,7 +111,7 @@ export interface Turno {
   reprogramado: boolean;
   cliente: FichaClienteResumen;
   vehiculo: { id: number; patente: string; marca: string; modelo: string };
-  servicio: { id: number; nombre: string; duracionMin: number };
+  servicios: ServicioDeTurno[];
   detalle: { id: number } | null;
   puedeCancelar?: boolean;
   puedeReprogramar?: boolean;
@@ -130,7 +138,8 @@ export interface Franja {
 }
 
 export interface Disponibilidad {
-  servicio: { id: number; nombre: string; duracionMin: number };
+  servicios: { id: number; nombre: string; duracionMin: number }[];
+  duracionMin: number;
   fecha: string;
   cerrado: boolean;
   franjas: Franja[];
@@ -200,15 +209,13 @@ export interface Configuracion {
   intervaloMin: 15 | 30 | 60;
   anticipacionMaxDias: number;
   anticipacionMinCancelHoras: number;
-  inactividadMin: number;
-  intentosLogin: number;
-  minutosBloqueo: number;
 }
 
+/** La seguridad (RN-05, RN-07) es fija en el código; la API informa solo la inactividad. */
 export type ConfigPublica = Pick<
   Configuracion,
-  'nombre' | 'direccion' | 'telefono' | 'emailContacto' | 'horarios' | 'anticipacionMaxDias' | 'anticipacionMinCancelHoras' | 'inactividadMin'
->;
+  'nombre' | 'direccion' | 'telefono' | 'emailContacto' | 'horarios' | 'anticipacionMaxDias' | 'anticipacionMinCancelHoras'
+> & { inactividadMin: number };
 
 /** Turno afectado que la API devuelve en las confirmaciones (409). */
 export interface TurnoAfectado {

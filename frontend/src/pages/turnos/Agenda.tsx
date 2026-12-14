@@ -11,8 +11,8 @@ import { BotonCarga, ModalConfirmacion, TablaTurnosAfectados } from '../../compo
 import { useFetch } from '../../hooks/useFetch';
 import { useAuth } from '../../hooks/useAuth';
 import { apiFetch } from '../../services/api';
-import { datosDeError, diaYFecha, fecha, hoyAR, lunesDe, mensajeDeError, sumarDias } from '../../utils/formato';
-import type { Bloqueo, EstadoTurno, TurnoAfectado } from '../../types';
+import { datosDeError, diaYFecha, fecha, hoyAR, lunesDe, mensajeDeError, nombresServicios, sumarDias } from '../../utils/formato';
+import type { Bloqueo, EstadoTurno, ServicioDeTurno, TurnoAfectado } from '../../types';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -22,7 +22,7 @@ interface Semana {
   hasta: string;
   capacidad: number;
   dias: { fecha: string; cerrado: boolean; abre: string | null; cierra: string | null }[];
-  turnos: { id: number; fecha: string; hora: string; duracionMin: number; estado: EstadoTurno; vehiculo: { patente: string }; servicio: { nombre: string }; cliente: { nombre: string; apellido: string } }[];
+  turnos: { id: number; fecha: string; hora: string; duracionMin: number; estado: EstadoTurno; vehiculo: { patente: string }; servicios: ServicioDeTurno[]; cliente: { nombre: string; apellido: string } }[];
   bloqueos: Bloqueo[];
 }
 
@@ -102,7 +102,7 @@ export function Agenda() {
                 ))}
                 {turnos.map((t) => (
                   <Link key={t.id} to={`/turnos/${t.id}`} className={`semana-turno ${t.estado}`}>
-                    <strong>{t.hora}</strong> · {t.servicio.nombre}
+                    <strong>{t.hora}</strong> · {nombresServicios(t.servicios)}
                     <div>{t.vehiculo.patente} · {t.cliente.apellido}</div>
                   </Link>
                 ))}

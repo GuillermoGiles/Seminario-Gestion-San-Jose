@@ -23,6 +23,11 @@ export const insumoCreateSchema = z.object({
   // Alcance (Act. 2): próximo service según el tipo de aceite o filtro
   intervaloKm: intervalo(100_000, "El intervalo en km"),
   intervaloMeses: intervalo(36, "El intervalo en meses"),
+}).superRefine((d, ctx) => {
+  // Un filtro no se cuenta en fracciones: con unidad "UNIDAD" las cantidades son enteras
+  if (d.unidad !== "UNIDAD") return;
+  if (!Number.isInteger(d.stockInicial)) ctx.addIssue({ code: "custom", path: ["stockInicial"], message: "El stock inicial debe ser un número entero: se cuenta por unidades" });
+  if (!Number.isInteger(d.umbralMinimo)) ctx.addIssue({ code: "custom", path: ["umbralMinimo"], message: "El umbral mínimo debe ser un número entero: se cuenta por unidades" });
 });
 
 export const insumoUpdateSchema = z.object({

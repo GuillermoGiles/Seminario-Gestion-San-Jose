@@ -13,7 +13,7 @@ import { BotonCarga, EtiquetaActivo, Patente, TablaTurnosAfectados } from '../..
 import { useFetch } from '../../hooks/useFetch';
 import { useAuth } from '../../hooks/useAuth';
 import { apiFetch } from '../../services/api';
-import { apellidoNombre, datosDeError, fecha, km, mensajeDeError, TEXTO_TIPO_VEHICULO } from '../../utils/formato';
+import { apellidoNombre, datosDeError, fecha, km, mensajeDeError, nombresServicios, TEXTO_TIPO_VEHICULO } from '../../utils/formato';
 import type { FichaVehiculo as Ficha, TurnoAfectado } from '../../types';
 
 const MOTIVOS = { VENDIDO: 'Vendido', BAJA_DEFINITIVA: 'Baja definitiva', ERROR_DE_CARGA: 'Error de carga', OTRO: 'Otro' } as const;
@@ -122,7 +122,7 @@ export function FichaVehiculo() {
               columnas={[
                 { titulo: 'Fecha', celda: (t) => <Link to={`/turnos/${t.id}`}>{fecha(t.fecha)}</Link> },
                 { titulo: 'Hora', celda: (t) => t.hora },
-                { titulo: 'Servicio', celda: (t) => t.servicio.nombre },
+                { titulo: 'Servicio', celda: (t) => nombresServicios(t.servicios) },
               ]}
             />
           </div>

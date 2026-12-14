@@ -8,7 +8,7 @@ import { Cargando, ErrorCarga } from '../../components/Estado';
 import { EstadoTurnoBadge, Patente, ResultadoNotificacion } from '../../components/Ui';
 import { useFetch } from '../../hooks/useFetch';
 import { useAuth } from '../../hooks/useAuth';
-import { apellidoNombre, diaYFecha, fechaHora, pesos, TEXTO_NOTIFICACION } from '../../utils/formato';
+import { apellidoNombre, diaYFecha, fechaHora, nombresServicios, pesos, TEXTO_NOTIFICACION } from '../../utils/formato';
 import type { Turno } from '../../types';
 import { ModalCancelar } from './AccionesTurno';
 
@@ -20,7 +20,7 @@ export function TurnoDetalle() {
   const navigate = useNavigate();
   const { tieneRol } = useAuth();
   const esCliente = tieneRol('CLIENTE');
-  const esAdmin = tieneRol('ADMIN');
+  const esAdmin = tieneRol('ADMIN', 'EMPLEADO'); // personal del local
   const { data: t, loading, error, recargar } = useFetch<Turno>(`/turnos/${id}`);
   const [cancelando, setCancelando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -32,7 +32,7 @@ export function TurnoDetalle() {
     <div className="page">
       <EncabezadoPagina
         eyebrow={`TURNO #${t.id}`}
-        titulo={t.servicio.nombre}
+        titulo={nombresServicios(t.servicios)}
         texto={<><span className="text-capitalize">{diaYFecha(t.fecha)}</span> · {t.hora} hs · <EstadoTurnoBadge estado={t.estado} /></>}
         acciones={
           <>

@@ -87,3 +87,16 @@ export const numeroDeInput = { setValueAs: (v: string) => (v === '' || v === nul
 
 /** Texto opcional con máximo de caracteres. */
 export const textoOpcional = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres`).optional();
+
+/** Datos técnicos de un vehículo (CU-CLI-02 / CU-CLI-03). */
+export const datosTecnicosVehiculo = {
+  marca: z.string().trim().min(2, 'La marca debe tener entre 2 y 30 caracteres').max(30, 'La marca debe tener entre 2 y 30 caracteres'),
+  modelo: z.string().trim().min(1, 'El modelo es obligatorio').max(40, 'El modelo no puede superar los 40 caracteres'),
+  anio,
+  tipo: z.enum(['AUTO', 'CAMIONETA', 'UTILITARIO', 'MOTO', 'OTRO'], { message: 'Elegí el tipo de vehículo' }),
+  km: kilometraje,
+  observaciones: textoOpcional(250),
+};
+
+/** Alta de vehículo (CU-CLI-02). */
+export const vehiculoAltaSchema = z.object({ patente, ...datosTecnicosVehiculo });

@@ -2,6 +2,7 @@ import type { Bloqueo, Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { AppError } from "../errors/AppError";
 import { aHora, aMinutos, diaSemana, horaActualAR, hoyAR, sumarDias } from "../utils/fechas";
+import { nombresServicios, serviciosDelTurno } from "../utils/turnoServicios";
 import type { BloqueoInput } from "../validations/turno.validation";
 import * as configuracion from "./configuracion.service";
 import { notificarTurno } from "./notificacion.service";
@@ -95,15 +96,33 @@ function franjasDelDia(fecha: string, duracion: number, ctx: Contexto): { cerrad
   return { cerrado: false, franjas };
 }
 
-async function servicioActivo(servicioId: number, db: Db = prisma) {
-  const s = await db.servicio.findUnique({ where: { id: servicioId } });
-  if (!s || !s.activo) throw new AppError(404, "El servicio no existe o no está activo", { campo: "servicioId" });
-  return s;
+/**
+ * Servicios elegidos para un turno (uno o más). Valida que existan y estén activos, y que no
+ * se elija un combo junto con un servicio que ya incluye. La duración del turno es la suma.
+ */
+export async function serviciosElegidos(ids: number[], db: Db = prisma) {
+  const unicos = [...new Set(ids)];
+  const encontrados = await db.servicio.findMany({
+    where: { id: { in: unicos } },
+    include: { incluye: { select: { servicioId: true } } },
+  });
+  const servicios = unicos.map((id) => encontrados.find((s) => s.id === id));
+  if (servicios.some((s) => !s || !s.activo)) {
+    throw new AppError(400, "Algún servicio elegido no existe o no está activo", { campo: "servicioIds" });
+  }
+  const lista = servicios as NonNullable<(typeof servicios)[number]>[];
+  for (const combo of lista.filter((s) => s.tipo === "COMBO")) {
+    const repetido = lista.find((s) => combo.incluye.some((i) => i.servicioId === s.id));
+    if (repetido) {
+      throw new AppError(400, `"${repetido.nombre}" ya está incluido en el combo "${combo.nombre}"`, { campo: "servicioIds" });
+    }
+  }
+  return { servicios: lista, duracionMin: lista.reduce((acc, s) => acc + s.duracionMin, 0) };
 }
 
 /** CU-AGE-01. A1: sin horarios → sugiere las 3 próximas fechas con disponibilidad. */
-export async function disponibilidad(servicioId: number, fecha: string) {
-  const servicio = await servicioActivo(servicioId);
+export async function disponibilidad(servicioIds: number[], fecha: string) {
+  const { servicios, duracionMin } = await serviciosElegidos(servicioIds);
   const hoy = hoyAR();
   const config = await configuracion.obtener();
   const limite = sumarDias(hoy, config.anticipacionMaxDias);
@@ -112,18 +131,19 @@ export async function disponibilidad(servicioId: number, fecha: string) {
     throw new AppError(400, `Elegí una fecha entre hoy y el ${limite.split("-").reverse().join("/")}`, { campo: "fecha" });
   }
   const ctx = await cargarContexto(fecha, limite);
-  const { cerrado, franjas } = franjasDelDia(fecha, servicio.duracionMin, ctx);
+  const { cerrado, franjas } = franjasDelDia(fecha, duracionMin, ctx);
   const libres = franjas.filter((f) => f.estado === "DISPONIBLE").length;
 
   let sugerencias: { fecha: string; horarios: number }[] = [];
   if (libres === 0) {
     for (let f = sumarDias(fecha, 1); f <= limite && sugerencias.length < 3; f = sumarDias(f, 1)) {
-      const n = franjasDelDia(f, servicio.duracionMin, ctx).franjas.filter((x) => x.estado === "DISPONIBLE").length;
+      const n = franjasDelDia(f, duracionMin, ctx).franjas.filter((x) => x.estado === "DISPONIBLE").length;
       if (n > 0) sugerencias.push({ fecha: f, horarios: n });
     }
   }
   return {
-    servicio: { id: servicio.id, nombre: servicio.nombre, duracionMin: servicio.duracionMin },
+    servicios: servicios.map((s) => ({ id: s.id, nombre: s.nombre, duracionMin: s.duracionMin })),
+    duracionMin,
     fecha,
     cerrado,
     franjas,
@@ -133,8 +153,8 @@ export async function disponibilidad(servicioId: number, fecha: string) {
 }
 
 /** Calendario mensual: cantidad de horarios libres por día (los días sin disponibilidad se atenúan). */
-export async function disponibilidadMes(servicioId: number, mes: string) {
-  const servicio = await servicioActivo(servicioId);
+export async function disponibilidadMes(servicioIds: number[], mes: string) {
+  const { duracionMin } = await serviciosElegidos(servicioIds);
   const desde = `${mes}-01`;
   const [a, m] = mes.split("-").map(Number);
   const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
@@ -146,7 +166,7 @@ export async function disponibilidadMes(servicioId: number, mes: string) {
       dias.push({ fecha: f, estado: "FUERA_DE_RANGO", disponibles: 0 });
       continue;
     }
-    const { cerrado, franjas } = franjasDelDia(f, servicio.duracionMin, ctx);
+    const { cerrado, franjas } = franjasDelDia(f, duracionMin, ctx);
     const n = franjas.filter((x) => x.estado === "DISPONIBLE").length;
     dias.push({ fecha: f, estado: cerrado ? "CERRADO" : n > 0 ? "DISPONIBLE" : "SIN_DISPONIBILIDAD", disponibles: n });
   }
@@ -192,7 +212,7 @@ export async function semana(desde: string) {
       where: { fecha: { gte: desde, lte: hasta }, estado: { in: ["CONFIRMADO", "EN_CURSO", "REALIZADO", "A_REPROGRAMAR"] } },
       include: {
         vehiculo: { select: { patente: true } },
-        servicio: { select: { nombre: true } },
+        servicios: serviciosDelTurno,
         cliente: { select: { nombre: true, apellido: true } },
       },
       orderBy: [{ fecha: "asc" }, { hora: "asc" }],
@@ -226,7 +246,7 @@ async function turnosEnBloqueo(b: BloqueoInput) {
     include: {
       cliente: { select: { nombre: true, apellido: true } },
       vehiculo: { select: { patente: true } },
-      servicio: { select: { nombre: true } },
+      servicios: serviciosDelTurno,
     },
     orderBy: [{ fecha: "asc" }, { hora: "asc" }],
   });
@@ -247,7 +267,7 @@ export async function crearBloqueo(datos: BloqueoInput & { confirmar?: boolean }
         hora: t.hora,
         cliente: `${t.cliente.apellido}, ${t.cliente.nombre}`,
         patente: t.vehiculo.patente,
-        servicio: t.servicio.nombre,
+        servicio: nombresServicios(t.servicios),
       })),
     });
   }

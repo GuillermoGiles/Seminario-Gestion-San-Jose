@@ -25,7 +25,7 @@ export function Clientes() {
         eyebrow="CLIENTES Y VEHÍCULOS"
         titulo="Clientes"
         texto="Fichas de los clientes del local, con y sin cuenta en el sistema."
-        acciones={tieneRol('ADMIN') && <Link to="/clientes/nuevo" className="btn-sgi"><FiPlus /> Nuevo cliente</Link>}
+        acciones={tieneRol('ADMIN', 'EMPLEADO') && <Link to="/clientes/nuevo" className="btn-sgi"><FiPlus /> Nuevo cliente</Link>}
       />
       <div className="card-sgi">
         <div className="filtros">

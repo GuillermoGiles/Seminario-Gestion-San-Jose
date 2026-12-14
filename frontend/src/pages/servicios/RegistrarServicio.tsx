@@ -9,12 +9,12 @@ import { BotonCarga, EtiquetaAlerta, ModalConfirmacion, Patente } from '../../co
 import { useFetch } from '../../hooks/useFetch';
 import { useAuth } from '../../hooks/useAuth';
 import { apiFetch } from '../../services/api';
-import { apellidoNombre, datosDeError, decimal, fecha, hoyAR, km, mensajeDeError, normalizarPatente, pesos, TEXTO_UNIDAD } from '../../utils/formato';
-import type { Insumo, Servicio, Vehiculo } from '../../types';
+import { apellidoNombre, cantidad as conUnidad, datosDeError, esEntera, fecha, hoyAR, km, mensajeDeError, nombresServicios, normalizarPatente, pasoCantidad, pesos, TEXTO_UNIDAD } from '../../utils/formato';
+import type { Insumo, Servicio, ServicioDeTurno, Vehiculo } from '../../types';
 
 interface Preparacion {
   vehiculo: Vehiculo & { cliente: { nombre: string; apellido: string } };
-  turnos: { id: number; hora: string; servicio: { id: number; nombre: string } }[];
+  turnos: { id: number; hora: string; servicios: ServicioDeTurno[] }[];
 }
 interface Empleado { id: number; nombre: string; apellido: string; legajo: string }
 interface Resultado {
@@ -78,7 +78,7 @@ export function RegistrarServicio() {
     if (!t) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTurnoId(t.id);
-    elegirServicios([t.servicio.id]);
+    elegirServicios(t.servicios.map((s) => s.servicioId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prep.data, servicios.data]);
 
@@ -121,6 +121,8 @@ export function RegistrarServicio() {
     if (!empleadoId) e.empleadoId = 'Elegí el empleado responsable';
     const usados = items.filter((i) => i.insumoId !== '');
     if (usados.some((i) => !(Number(i.cantidad) > 0))) e.insumos = 'La cantidad de cada insumo debe ser mayor a 0';
+    const fraccionado = usados.map((i) => (insumos.data ?? []).find((x) => x.id === i.insumoId)).find((x, k) => x && esEntera(x.unidad) && !Number.isInteger(Number(usados[k].cantidad)));
+    if (fraccionado) e.insumos = `${fraccionado.nombre} se cuenta por unidades: la cantidad debe ser un número entero`;
     if (new Set(usados.map((i) => i.insumoId)).size !== usados.length) e.insumos = 'Hay insumos repetidos';
     if (observaciones.length > 500) e.observaciones = 'Máximo 500 caracteres';
     setErrores(e);
@@ -232,10 +234,10 @@ export function RegistrarServicio() {
                       const id = e.target.value ? Number(e.target.value) : null;
                       setTurnoId(id);
                       const t = prep.data!.turnos.find((x) => x.id === id);
-                      if (t && !servicioIds.includes(t.servicio.id)) elegirServicios([...servicioIds, t.servicio.id]);
+                      if (t) elegirServicios([...new Set([...servicioIds, ...t.servicios.map((s) => s.servicioId)])]);
                     }}>
                       <option value="">Sin turno</option>
-                      {prep.data!.turnos.map((t) => <option key={t.id} value={t.id}>#{t.id} · {t.hora} · {t.servicio.nombre}</option>)}
+                      {prep.data!.turnos.map((t) => <option key={t.id} value={t.id}>#{t.id} · {t.hora} · {nombresServicios(t.servicios)}</option>)}
                     </Form.Select>
                   </Campo>
                 </Col>
@@ -290,12 +292,12 @@ export function RegistrarServicio() {
                     <Col md={6}>
                       <Form.Select aria-label="Insumo" value={it.insumoId} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, insumoId: e.target.value ? Number(e.target.value) : '' } : x)))}>
                         <option value="">Elegí el insumo...</option>
-                        {(insumos.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.nombre}{x.marca ? ` ${x.marca}` : ''} · stock {decimal(Number(x.stockActual))} {TEXTO_UNIDAD[x.unidad]}</option>)}
+                        {(insumos.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.nombre}{x.marca ? ` ${x.marca}` : ''} · stock {conUnidad(x.stockActual, x.unidad)}</option>)}
                       </Form.Select>
                     </Col>
                     <Col xs={8} md={3}>
                       <InputGroup>
-                        <Form.Control type="number" min={0} step="0.01" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))} />
+                        <Form.Control type="number" min={0} step={ins ? pasoCantidad(ins.unidad) : '0.01'} aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))} />
                         {ins && <InputGroup.Text>{TEXTO_UNIDAD[ins.unidad]}</InputGroup.Text>}
                       </InputGroup>
                     </Col>

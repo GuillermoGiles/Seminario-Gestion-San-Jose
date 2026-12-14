@@ -5,21 +5,35 @@ export { idParamSchema } from "./common.validation";
 
 const id = (msg: string) => z.number({ message: msg }).int().positive(msg);
 
+/** Un turno puede incluir varios servicios (máximo 5, sin repetir). */
+export const MAX_SERVICIOS_TURNO = 5;
+const servicioIdsSchema = z
+  .array(id("Elegí al menos un servicio"), { message: "Elegí al menos un servicio" })
+  .min(1, "Elegí al menos un servicio")
+  .max(MAX_SERVICIOS_TURNO, `Podés elegir hasta ${MAX_SERVICIOS_TURNO} servicios por turno`)
+  .refine((ids) => new Set(ids).size === ids.length, "Hay servicios repetidos");
+
+/** En la URL: ?servicioIds=1,3 (o el parámetro repetido). */
+const servicioIdsQuery = z.preprocess(
+  (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : v),
+  z.array(z.coerce.number().int().positive("Elegí al menos un servicio"), { message: "Elegí al menos un servicio" }),
+).pipe(servicioIdsSchema);
+
 // CU-AGE-01 Consultar Disponibilidad
 export const disponibilidadQuerySchema = z.object({
-  servicioId: z.coerce.number({ message: "Elegí el servicio" }).int().positive("Elegí el servicio"),
+  servicioIds: servicioIdsQuery,
   fecha: fechaSchema,
 });
 
 export const disponibilidadMesQuerySchema = z.object({
-  servicioId: z.coerce.number({ message: "Elegí el servicio" }).int().positive("Elegí el servicio"),
+  servicioIds: servicioIdsQuery,
   mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "El mes debe tener formato AAAA-MM"),
 });
 
 // CU-AGE-02 Reservar Turno (Cliente)
 export const reservaSchema = z.object({
   vehiculoId: id("Elegí el vehículo"),
-  servicioId: id("Elegí el servicio"),
+  servicioIds: servicioIdsSchema,
   fecha: fechaSchema,
   hora: horaSchema,
   observaciones: textoOpcional(250),

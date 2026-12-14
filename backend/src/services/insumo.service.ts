@@ -3,6 +3,7 @@ import { prisma, num } from "../config/prisma";
 import { AppError } from "../errors/AppError";
 import type { AjusteInput, IngresoInput, InsumoCreate, InsumoUpdate } from "../validations/insumo.validation";
 import { hoyAR } from "../utils/fechas";
+import { exigirCantidadValida } from "../utils/unidades";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CU-SER-06 Gestionar Stock de Insumos · CU-SER-07 Registrar Ingreso de Insumos
@@ -61,7 +62,8 @@ export async function create(datos: InsumoCreate, usuarioId: number) {
 
 /** "Definir umbral" (y los intervalos del próximo service para aceites y filtros). */
 export async function update(id: number, datos: InsumoUpdate) {
-  await findById(id);
+  const actual = await findById(id);
+  exigirCantidadValida(actual.unidad, datos.umbralMinimo, "umbralMinimo", "El umbral mínimo");
   await prisma.insumo.update({ where: { id }, data: datos });
   return findById(id);
 }
@@ -71,6 +73,7 @@ export async function ajustar(id: number, datos: AjusteInput, usuarioId: number)
   return prisma.$transaction(async (tx) => {
     const i = await tx.insumo.findUnique({ where: { id } });
     if (!i) throw new AppError(404, "Insumo no encontrado");
+    exigirCantidadValida(i.unidad, datos.nuevoStock, "nuevoStock", "El nuevo stock");
     const diferencia = redondear(datos.nuevoStock - num(i.stockActual));
     if (diferencia === 0) throw new AppError(400, "El nuevo stock es igual al actual", { campo: "nuevoStock" });
     await tx.insumo.update({ where: { id }, data: { stockActual: datos.nuevoStock } });
@@ -96,6 +99,7 @@ export async function ingreso(id: number, datos: IngresoInput, usuarioId: number
   return prisma.$transaction(async (tx) => {
     const i = await tx.insumo.findUnique({ where: { id } });
     if (!i) throw new AppError(404, "Insumo no encontrado");
+    exigirCantidadValida(i.unidad, datos.cantidad, "cantidad", "La cantidad recibida");
     const actualizado = await tx.insumo.update({ where: { id }, data: { stockActual: { increment: datos.cantidad } } });
     await tx.movimientoStock.create({
       data: {

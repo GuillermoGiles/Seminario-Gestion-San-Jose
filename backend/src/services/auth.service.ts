@@ -3,8 +3,8 @@ import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import type { Usuario } from "@prisma/client";
 import { prisma } from "../config/prisma";
-import { JWT_SECRET, SALT_ROUNDS } from "../config/env";
-import { CODIGO_BLOQUEO_MIN, CODIGO_MAX_INTENTOS, CODIGO_VIGENCIA_MIN } from "../config/negocio";
+import { JWT_SECRET, SALT_ROUNDS, URL_FRONTEND } from "../config/env";
+import { ENLACE_RECUPERACION_ESPERA_SEG, ENLACE_RECUPERACION_VIGENCIA_MIN, SEGURIDAD } from "../config/negocio";
 import { AppError } from "../errors/AppError";
 import type { CambiarPasswordInput, LoginInput, RegistroInput, RestablecerInput } from "../validations/auth.validation";
 import { validarCredenciales } from "./credenciales.service";
@@ -40,7 +40,7 @@ export async function perfil(id: number) {
 
 /** RN-07: el token vence a los N minutos de inactividad; el frontend lo renueva mientras haya actividad. */
 async function firmar(u: Pick<Usuario, "id" | "rol" | "versionSesion">) {
-  const { inactividadMin } = await configuracion.obtener();
+  const { inactividadMin } = SEGURIDAD;
   const payload: PayloadToken = { id: u.id, rol: u.rol, v: u.versionSesion };
   const token = jwt.sign(payload, JWT_SECRET, { expiresIn: `${inactividadMin}m` });
   return { token, expiraEnMin: inactividadMin };
@@ -117,98 +117,90 @@ export async function renovar(usuarioId: number) {
   return firmar(u);
 }
 
-// ── CU-AUT-04 Recuperar Contraseña ───────────────────────────────────────────
-const MENSAJE_GENERICO = "Si el correo está registrado, vas a recibir un código de 6 dígitos para restablecer tu contraseña";
+// ── CU-AUT-04 Recuperar Contraseña (enlace por correo) ───────────────────────
+const MENSAJE_GENERICO = "Si el correo está registrado, te enviamos un enlace para crear una nueva contraseña. Revisá tu casilla (y la carpeta de spam)";
 
-/** P1: genera un código de 6 dígitos (RN-06: vence a los 15 min, un solo uso, se guarda hasheado). */
-export async function solicitarCodigo(email: string) {
+/** El token viaja solo en el correo; en la base queda su SHA-256 (no se puede reconstruir). */
+const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
+
+/**
+ * P1: genera un enlace de un solo uso que vence a los 30 minutos (RN-06) y lo envía por correo.
+ * A1: si el correo no está registrado o la cuenta está deshabilitada responde lo mismo, para no
+ * revelar qué correos existen.
+ */
+export async function solicitarEnlace(email: string) {
   const usuario = await prisma.usuario.findUnique({ where: { email } });
-  // A1: correo no registrado o cuenta deshabilitada → mismo mensaje, no revela si existe
   if (!usuario || !usuario.activo) return { mensaje: MENSAJE_GENERICO };
-  if (usuario.recuperacionBloqueadaHasta && usuario.recuperacionBloqueadaHasta > new Date()) {
-    return { mensaje: MENSAJE_GENERICO };
-  }
 
-  const codigo = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
-  const codigoHash = await bcrypt.hash(codigo, SALT_ROUNDS);
+  // Un pedido por minuto como máximo: evita que alguien llene la casilla de otra persona
+  const reciente = await prisma.codigoRecuperacion.findFirst({
+    where: { usuarioId: usuario.id, createdAt: { gt: new Date(Date.now() - ENLACE_RECUPERACION_ESPERA_SEG * 1000) } },
+  });
+  if (reciente) return { mensaje: MENSAJE_GENERICO };
+
+  const token = crypto.randomBytes(32).toString("base64url");
   await prisma.$transaction([
-    // Un código nuevo invalida los anteriores
+    // Un enlace nuevo invalida los anteriores
     prisma.codigoRecuperacion.updateMany({ where: { usuarioId: usuario.id, usado: false }, data: { usado: true } }),
     prisma.codigoRecuperacion.create({
-      data: { usuarioId: usuario.id, codigoHash, expiraEn: new Date(Date.now() + CODIGO_VIGENCIA_MIN * 60_000) },
+      data: { usuarioId: usuario.id, tokenHash: hashToken(token), expiraEn: new Date(Date.now() + ENLACE_RECUPERACION_VIGENCIA_MIN * 60_000) },
     }),
-    prisma.usuario.update({ where: { id: usuario.id }, data: { intentosCodigo: 0 } }),
   ]);
 
   const local = await configuracion.obtener();
-  const texto = (c: string) =>
+  const texto = (enlace: string) =>
     [
       `Hola ${usuario.nombre},`,
       "",
-      `Tu código para restablecer la contraseña es: ${c}`,
-      `Vence en ${CODIGO_VIGENCIA_MIN} minutos y se puede usar una sola vez.`,
-      "Si no lo pediste, ignorá este correo.",
+      "Recibimos un pedido para restablecer la contraseña de tu cuenta.",
+      "Para crear una nueva, abrí este enlace:",
+      "",
+      enlace,
+      "",
+      `El enlace vence en ${ENLACE_RECUPERACION_VIGENCIA_MIN} minutos y se puede usar una sola vez.`,
+      "Si no lo pediste, ignorá este correo: tu contraseña actual sigue funcionando.",
       "",
       local.nombre,
     ].join("\n");
+  const enlace = `${URL_FRONTEND}/restablecer?token=${token}`;
 
   await registrarYEnviar({
     tipo: "RECUPERACION",
     destinatario: usuario.email,
-    asunto: "Código para restablecer tu contraseña",
-    cuerpo: texto("******"), // el código nunca queda escrito en la base
-    cuerpoReal: texto(codigo),
+    asunto: "Restablecé tu contraseña",
+    cuerpo: texto(`${URL_FRONTEND}/restablecer?token=********`), // el enlace real nunca queda escrito en la base
+    cuerpoReal: texto(enlace),
   });
   if (process.env.NODE_ENV !== "production" && process.env.MOSTRAR_CODIGO === "1") {
-    console.log(`[recuperación] código para ${usuario.email}: ${codigo}`);
+    console.log(`[recuperación] enlace para ${usuario.email}: ${enlace}`);
   }
   return { mensaje: MENSAJE_GENERICO };
 }
 
-/** P2: valida el código y define la nueva contraseña. */
+async function enlaceVigente(token: string) {
+  const registro = await prisma.codigoRecuperacion.findUnique({ where: { tokenHash: hashToken(token) }, include: { usuario: true } });
+  if (!registro || registro.usado || registro.expiraEn <= new Date() || !registro.usuario.activo) {
+    throw new AppError(400, "El enlace no es válido o ya venció. Pedí uno nuevo", { codigo: "ENLACE_INVALIDO" });
+  }
+  return registro;
+}
+
+/** Antes de mostrar el formulario: confirma que el enlace sigue vigente. */
+export async function validarEnlace(token: string) {
+  const r = await enlaceVigente(token);
+  return { valido: true, email: r.usuario.email };
+}
+
+/** P2: con el enlace vigente define la nueva contraseña y cierra las sesiones abiertas. */
 export async function restablecer(datos: RestablecerInput) {
-  const invalido = () => new AppError(400, "El código es incorrecto o venció. Pedí uno nuevo", { campo: "codigo" });
-  const usuario = await prisma.usuario.findUnique({ where: { email: datos.email } });
-  if (!usuario || !usuario.activo) throw invalido();
-
-  // A4: demasiados códigos incorrectos → bloqueo temporal del recupero
-  if (usuario.recuperacionBloqueadaHasta && usuario.recuperacionBloqueadaHasta > new Date()) {
-    const min = Math.ceil((usuario.recuperacionBloqueadaHasta.getTime() - Date.now()) / 60_000);
-    throw new AppError(423, `Demasiados intentos. Probá de nuevo en ${min} minuto${min === 1 ? "" : "s"}`, { minutosRestantes: min });
-  }
-
-  const vigente = await prisma.codigoRecuperacion.findFirst({
-    where: { usuarioId: usuario.id, usado: false, expiraEn: { gt: new Date() } },
-    orderBy: { createdAt: "desc" },
-  });
-  const coincide = vigente ? await bcrypt.compare(datos.codigo, vigente.codigoHash) : false;
-
-  if (!vigente || !coincide) {
-    const intentos = usuario.intentosCodigo + 1;
-    if (intentos >= CODIGO_MAX_INTENTOS) {
-      await prisma.$transaction([
-        prisma.usuario.update({
-          where: { id: usuario.id },
-          data: { intentosCodigo: 0, recuperacionBloqueadaHasta: new Date(Date.now() + CODIGO_BLOQUEO_MIN * 60_000) },
-        }),
-        prisma.codigoRecuperacion.updateMany({ where: { usuarioId: usuario.id, usado: false }, data: { usado: true } }),
-      ]);
-      throw new AppError(423, `Demasiados intentos. Probá de nuevo en ${CODIGO_BLOQUEO_MIN} minutos`, {
-        minutosRestantes: CODIGO_BLOQUEO_MIN,
-      });
-    }
-    await prisma.usuario.update({ where: { id: usuario.id }, data: { intentosCodigo: intentos } });
-    throw invalido(); // A2 / A3
-  }
-
+  const registro = await enlaceVigente(datos.token);
   const passwordHash = await bcrypt.hash(datos.password, SALT_ROUNDS);
   await prisma.$transaction([
-    prisma.codigoRecuperacion.update({ where: { id: vigente.id }, data: { usado: true } }),
+    prisma.codigoRecuperacion.update({ where: { id: registro.id }, data: { usado: true } }),
     prisma.usuario.update({
-      where: { id: usuario.id },
+      where: { id: registro.usuarioId },
       data: {
         passwordHash,
-        intentosCodigo: 0,
         intentosFallidos: 0,
         bloqueadoHasta: null,
         debeCambiarPassword: false,

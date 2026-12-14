@@ -6,11 +6,11 @@ import { Cargando, ErrorCarga } from '../../components/Estado';
 import { EstadoTurnoBadge, Patente, SinDatos } from '../../components/Ui';
 import { useFetch } from '../../hooks/useFetch';
 import { useAuth } from '../../hooks/useAuth';
-import { diaYFecha, fecha, km } from '../../utils/formato';
-import type { EstadoTurno, Vehiculo } from '../../types';
+import { diaYFecha, fecha, km, nombresServicios } from '../../utils/formato';
+import type { EstadoTurno, ServicioDeTurno, Vehiculo } from '../../types';
 
 interface PanelCliente {
-  proximosTurnos: { id: number; fecha: string; hora: string; estado: EstadoTurno; vehiculo: { patente: string }; servicio: { nombre: string } }[];
+  proximosTurnos: { id: number; fecha: string; hora: string; estado: EstadoTurno; vehiculo: { patente: string }; servicios: ServicioDeTurno[] }[];
   vehiculos: Vehiculo[];
 }
 
@@ -44,7 +44,7 @@ export function MiCuenta() {
                 <div key={t.id} className="fila">
                   <div className="hora-box">{t.hora}</div>
                   <div className="flex-grow-1">
-                    <div className="fila-titulo">{t.servicio.nombre}</div>
+                    <div className="fila-titulo">{nombresServicios(t.servicios)}</div>
                     <div className="fila-sub text-capitalize">{diaYFecha(t.fecha)} · {t.vehiculo.patente}</div>
                   </div>
                   <EstadoTurnoBadge estado={t.estado} />

@@ -8,6 +8,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Turnos online, historial de service y gestión del Lavadero y Lubricentro San José." />
     <title>Gestión San José — Lavadero y Lubricentro</title>
+    <script>
+      // Tema claro / oscuro antes de pintar la página (evita el parpadeo). Ver src/hooks/useTema.ts
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('sgi-tema'); } catch (e) {}
+        if (t !== 'claro' && t !== 'oscuro') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro';
+        document.documentElement.setAttribute('data-tema', t);
+        document.documentElement.setAttribute('data-bs-theme', t === 'oscuro' ? 'dark' : 'light');
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

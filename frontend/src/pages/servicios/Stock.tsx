@@ -10,7 +10,7 @@ import { useFetch } from '../../hooks/useFetch';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useAuth } from '../../hooks/useAuth';
 import { apiFetch } from '../../services/api';
-import { datosDeError, decimal, fecha, fechaHora, hoyAR, mensajeDeError, pesos, TEXTO_UNIDAD } from '../../utils/formato';
+import { cantidad as conUnidad, datosDeError, esEntera, fecha, fechaHora, hoyAR, mensajeDeError, numeroSegunUnidad, pasoCantidad, pesos, TEXTO_UNIDAD } from '../../utils/formato';
 import type { Insumo, Unidad } from '../../types';
 
 type Modo = 'nuevo' | 'editar' | 'ajuste' | 'ingreso' | 'movimientos';
@@ -78,8 +78,8 @@ export function Stock() {
             claseFila={(i) => (i.pendienteRegularizacion ? 'fila-critica' : i.estado === 'BAJO_UMBRAL' ? 'fila-aviso' : undefined)}
             columnas={[
               { titulo: 'Insumo', celda: (i) => <><strong>{i.nombre}</strong>{i.marca && <div className="small text-muted">{i.marca}</div>}</>, orden: (i) => `${i.nombre} ${i.marca}` },
-              { titulo: 'Stock', className: 'text-end', celda: (i) => `${decimal(Number(i.stockActual))} ${TEXTO_UNIDAD[i.unidad]}`, orden: (i) => Number(i.stockActual) },
-              { titulo: 'Umbral', className: 'text-end', celda: (i) => `${decimal(Number(i.umbralMinimo))} ${TEXTO_UNIDAD[i.unidad]}`, ocultarMovil: true },
+              { titulo: 'Stock', className: 'text-end', celda: (i) => conUnidad(i.stockActual, i.unidad), orden: (i) => Number(i.stockActual) },
+              { titulo: 'Umbral', className: 'text-end', celda: (i) => conUnidad(i.umbralMinimo, i.unidad), ocultarMovil: true },
               {
                 titulo: 'Estado',
                 celda: (i) => (
@@ -132,6 +132,9 @@ function useErrores() {
 }
 
 const esDecimal = (v: string) => v !== '' && Number(v) >= 0 && /^\d+([.,]\d{1,2})?$/.test(v);
+/** Cantidad válida para la unidad: entera si se cuenta por unidades (un filtro no se fracciona). */
+const esCantidad = (v: string, u: Unidad) => (esEntera(u) ? /^\d+$/.test(v) : esDecimal(v));
+const ERROR_CANTIDAD = (u: Unidad) => (esEntera(u) ? 'Ingresá un número entero mayor o igual a 0 (se cuenta por unidades)' : 'Ingresá un número mayor o igual a 0 (máx. 2 decimales)');
 const aNumero = (v: string) => Number(v.replace(',', '.'));
 
 function ModalInsumo({ insumo, onCerrar, onHecho }: { insumo?: Insumo; onCerrar: () => void; onHecho: (m: string) => void }) {
@@ -151,9 +154,9 @@ function ModalInsumo({ insumo, onCerrar, onHecho }: { insumo?: Insumo; onCerrar:
     if (!insumo) {
       if (nombre.trim().length < 2 || nombre.trim().length > 60) e.nombre = 'El nombre debe tener entre 2 y 60 caracteres';
       if (marca.length > 40) e.marca = 'La marca no puede superar los 40 caracteres';
-      if (!esDecimal(stockInicial)) e.stockInicial = 'Ingresá un número mayor o igual a 0 (máx. 2 decimales)';
+      if (!esCantidad(stockInicial, unidad)) e.stockInicial = ERROR_CANTIDAD(unidad);
     }
-    if (!esDecimal(umbral)) e.umbralMinimo = 'Ingresá un número mayor o igual a 0 (máx. 2 decimales)';
+    if (!esCantidad(umbral, unidad)) e.umbralMinimo = ERROR_CANTIDAD(unidad);
     if (intKm && (!/^\d+$/.test(intKm) || Number(intKm) <= 0 || Number(intKm) > 100000)) e.intervaloKm = 'Entero entre 1 y 100.000';
     if (intMeses && (!/^\d+$/.test(intMeses) || Number(intMeses) <= 0 || Number(intMeses) > 36)) e.intervaloMeses = 'Entero entre 1 y 36';
     setErrores(e);
@@ -193,11 +196,11 @@ function ModalInsumo({ insumo, onCerrar, onHecho }: { insumo?: Insumo; onCerrar:
                 </Form.Select>
               </Campo>
             </Col>
-            <Col sm={6}><Campo id="i-stock" label="Stock inicial" obligatorio error={errores.stockInicial}><Form.Control type="number" min={0} step="0.01" value={stockInicial} onChange={(e) => setStockInicial(e.target.value)} isInvalid={!!errores.stockInicial} /></Campo></Col>
+            <Col sm={6}><Campo id="i-stock" label="Stock inicial" obligatorio error={errores.stockInicial}><Form.Control type="number" min={0} step={pasoCantidad(unidad)} inputMode={esEntera(unidad) ? 'numeric' : 'decimal'} value={stockInicial} onChange={(e) => setStockInicial(e.target.value)} isInvalid={!!errores.stockInicial} /></Campo></Col>
           </Row>
         )}
         <Campo id="i-umbral" label="Umbral mínimo" obligatorio error={errores.umbralMinimo} ayuda="Por debajo de este valor el insumo se marca como crítico">
-          <Form.Control type="number" min={0} step="0.01" value={umbral} onChange={(e) => setUmbral(e.target.value)} isInvalid={!!errores.umbralMinimo} />
+          <Form.Control type="number" min={0} step={pasoCantidad(unidad)} inputMode={esEntera(unidad) ? 'numeric' : 'decimal'} value={umbral} onChange={(e) => setUmbral(e.target.value)} isInvalid={!!errores.umbralMinimo} />
         </Campo>
         <Row>
           <Col sm={6}><Campo id="i-km" label="Intervalo de service (km)" error={errores.intervaloKm}><Form.Control type="number" min={1} value={intKm} onChange={(e) => setIntKm(e.target.value)} isInvalid={!!errores.intervaloKm} /></Campo></Col>
@@ -225,7 +228,7 @@ function ModalAjuste({ insumo, onCerrar, onHecho }: { insumo: Insumo; onCerrar: 
 
   const guardar = async () => {
     const e: Record<string, string> = {};
-    if (!esDecimal(nuevo)) e.nuevoStock = 'Ingresá un número mayor o igual a 0 (máx. 2 decimales)';
+    if (!esCantidad(nuevo, insumo.unidad)) e.nuevoStock = ERROR_CANTIDAD(insumo.unidad);
     else if (aNumero(nuevo) === Number(insumo.stockActual)) e.nuevoStock = 'El nuevo stock es igual al actual';
     if (!motivo) e.motivo = 'Elegí el motivo del ajuste';
     setErrores(e);
@@ -247,10 +250,10 @@ function ModalAjuste({ insumo, onCerrar, onHecho }: { insumo: Insumo; onCerrar: 
       <Modal.Header closeButton><Modal.Title className="fs-5">Ajustar stock · {insumo.nombre} {insumo.marca}</Modal.Title></Modal.Header>
       <Modal.Body>
         {error && <Alert variant="danger">{error}</Alert>}
-        <p>Stock actual: <strong>{decimal(Number(insumo.stockActual))} {TEXTO_UNIDAD[insumo.unidad]}</strong></p>
+        <p>Stock actual: <strong>{conUnidad(insumo.stockActual, insumo.unidad)}</strong></p>
         <Campo id="aj-nuevo" label="Nuevo stock" obligatorio error={errores.nuevoStock}>
           <InputGroup>
-            <Form.Control type="number" min={0} step="0.01" value={nuevo} onChange={(e) => setNuevo(e.target.value)} isInvalid={!!errores.nuevoStock} />
+            <Form.Control type="number" min={0} step={pasoCantidad(insumo.unidad)} value={nuevo} onChange={(e) => setNuevo(e.target.value)} isInvalid={!!errores.nuevoStock} />
             <InputGroup.Text>{TEXTO_UNIDAD[insumo.unidad]}</InputGroup.Text>
           </InputGroup>
         </Campo>
@@ -281,7 +284,9 @@ function ModalIngreso({ insumo, onCerrar, onHecho }: { insumo: Insumo; onCerrar:
 
   const guardar = async () => {
     const e: Record<string, string> = {};
-    if (!esDecimal(cantidad) || aNumero(cantidad) <= 0) e.cantidad = 'La cantidad debe ser mayor a 0 (máx. 2 decimales)';
+    if (!esCantidad(cantidad, insumo.unidad) || aNumero(cantidad) <= 0) {
+      e.cantidad = esEntera(insumo.unidad) ? 'La cantidad debe ser un número entero mayor a 0 (se cuenta por unidades)' : 'La cantidad debe ser mayor a 0 (máx. 2 decimales)';
+    }
     if (!fechaIngreso) e.fechaIngreso = 'La fecha es obligatoria';
     else if (fechaIngreso > hoyAR()) e.fechaIngreso = 'La fecha de ingreso no puede ser posterior a hoy';
     if (costo && !esDecimal(costo)) e.costoUnitario = 'Ingresá un importe válido (máx. 2 decimales)';
@@ -294,7 +299,7 @@ function ModalIngreso({ insumo, onCerrar, onHecho }: { insumo: Insumo; onCerrar:
         method: 'POST',
         body: JSON.stringify({ cantidad: aNumero(cantidad), fechaIngreso, proveedor: proveedor.trim() || undefined, remito: remito.trim() || undefined, costoUnitario: costo ? aNumero(costo) : null }),
       });
-      onHecho(`Ingreso registrado: ${decimal(aNumero(cantidad))} ${TEXTO_UNIDAD[insumo.unidad]} de ${insumo.nombre}`);
+      onHecho(`Ingreso registrado: ${conUnidad(aNumero(cantidad), insumo.unidad)} de ${insumo.nombre}`);
     } catch (err) {
       manejar(err);
     } finally {
@@ -312,7 +317,7 @@ function ModalIngreso({ insumo, onCerrar, onHecho }: { insumo: Insumo; onCerrar:
           <Col sm={6}>
             <Campo id="in-cant" label="Cantidad recibida" obligatorio error={errores.cantidad}>
               <InputGroup>
-                <Form.Control type="number" min={0} step="0.01" value={cantidad} onChange={(e) => setCantidad(e.target.value)} isInvalid={!!errores.cantidad} autoFocus />
+                <Form.Control type="number" min={0} step={pasoCantidad(insumo.unidad)} value={cantidad} onChange={(e) => setCantidad(e.target.value)} isInvalid={!!errores.cantidad} autoFocus />
                 <InputGroup.Text>{TEXTO_UNIDAD[insumo.unidad]}</InputGroup.Text>
               </InputGroup>
             </Campo>
@@ -363,8 +368,8 @@ function ModalMovimientos({ insumo, onCerrar }: { insumo: Insumo; onCerrar: () =
             columnas={[
               { titulo: 'Fecha', celda: (m) => (m.fechaIngreso ? fecha(m.fechaIngreso) : fechaHora(m.fecha)), orden: (m) => m.fecha },
               { titulo: 'Tipo', celda: (m) => TIPO[m.tipo], orden: (m) => m.tipo },
-              { titulo: 'Cantidad', className: 'text-end', celda: (m) => `${Number(m.cantidad) > 0 ? '+' : ''}${decimal(Number(m.cantidad))}` },
-              { titulo: 'Stock resultante', className: 'text-end', celda: (m) => decimal(Number(m.stockResultante)) },
+              { titulo: 'Cantidad', className: 'text-end', celda: (m) => `${Number(m.cantidad) > 0 ? '+' : ''}${numeroSegunUnidad(m.cantidad, insumo.unidad)}` },
+              { titulo: 'Stock resultante', className: 'text-end', celda: (m) => numeroSegunUnidad(m.stockResultante, insumo.unidad) },
               {
                 titulo: 'Detalle',
                 celda: (m) =>

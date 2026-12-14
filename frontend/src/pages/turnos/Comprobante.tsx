@@ -12,6 +12,7 @@ interface DatosComprobante {
   cliente: string;
   patente: string;
   servicio: string;
+  servicios: { nombre: string; duracionMin: number; precio: number }[];
   fecha: string;
   hora: string;
   duracionMin: number;
@@ -51,10 +52,22 @@ export function Comprobante() {
           <dt>Estado</dt><dd>{c.estado}</dd>
           <dt>Cliente</dt><dd>{c.cliente}</dd>
           <dt>Vehículo</dt><dd><span className="patente">{c.patente}</span></dd>
-          <dt>Servicio</dt><dd>{c.servicio} ({c.duracionMin} min)</dd>
+          {c.servicios.length > 1 ? (
+            <>
+              <dt>Servicios</dt>
+              <dd>
+                <ul className="list-unstyled mb-0">
+                  {c.servicios.map((s) => <li key={s.nombre}>{s.nombre} · {s.duracionMin} min · {pesos(s.precio)}</li>)}
+                </ul>
+                <small className="text-muted">Duración total: {c.duracionMin} min</small>
+              </dd>
+            </>
+          ) : (
+            <><dt>Servicio</dt><dd>{c.servicio} ({c.duracionMin} min)</dd></>
+          )}
           <dt>Fecha</dt><dd><span className="text-capitalize">{diaYFecha(c.fecha)}</span> · {fecha(c.fecha)}</dd>
           <dt>Hora</dt><dd>{c.hora} hs</dd>
-          <dt>Precio</dt><dd>{pesos(c.precio)}</dd>
+          <dt>{c.servicios.length > 1 ? 'Total' : 'Precio'}</dt><dd>{pesos(c.precio)}</dd>
           {c.motivo && <><dt>Motivo</dt><dd>{c.motivo}</dd></>}
         </dl>
         <hr />

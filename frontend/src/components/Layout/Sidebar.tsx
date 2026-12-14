@@ -37,7 +37,7 @@ export function Sidebar({ abierta }: { abierta: boolean }) {
         {esAdmin && <Enlace to="/panel" icono={<FiGrid />}>Panel general</Enlace>}
         <Enlace to="/agenda" icono={<FiCalendar />}>Agenda semanal</Enlace>
         <Enlace to="/turnos" icono={<FiList />}>Turnos</Enlace>
-        {esAdmin && <Enlace to="/turnos/asignar" icono={<FiPlusCircle />}>Asignar turno</Enlace>}
+        <Enlace to="/turnos/asignar" icono={<FiPlusCircle />}>Asignar turno</Enlace>
 
         <div className="sidebar-seccion">CLIENTES Y VEHÍCULOS</div>
         <Enlace to="/clientes" icono={<FiUsers />}>Clientes</Enlace>

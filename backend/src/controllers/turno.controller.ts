@@ -8,13 +8,13 @@ const q = <T>(req: Request) => req.query as unknown as T;
 
 // ── Agenda ──
 export async function disponibilidad(req: Request, res: Response) {
-  const { servicioId, fecha } = q<{ servicioId: number; fecha: string }>(req);
-  res.json(await agendaService.disponibilidad(servicioId, fecha));
+  const { servicioIds, fecha } = q<{ servicioIds: number[]; fecha: string }>(req);
+  res.json(await agendaService.disponibilidad(servicioIds, fecha));
 }
 
 export async function disponibilidadMes(req: Request, res: Response) {
-  const { servicioId, mes } = q<{ servicioId: number; mes: string }>(req);
-  res.json(await agendaService.disponibilidadMes(servicioId, mes));
+  const { servicioIds, mes } = q<{ servicioIds: number[]; mes: string }>(req);
+  res.json(await agendaService.disponibilidadMes(servicioIds, mes));
 }
 
 export async function semana(req: Request, res: Response) {

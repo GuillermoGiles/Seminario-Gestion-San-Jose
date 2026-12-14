@@ -5,8 +5,9 @@ import { useAuth } from '../../hooks/useAuth';
 import { BarraSuperior } from './Header';
 import { Sidebar } from './Sidebar';
 import { Footer } from './Footer';
+import { BotonTema } from '../BotonTema';
 
-const RUTAS_SIN_MARCO = ['/login', '/registro', '/recuperar'];
+const RUTAS_SIN_MARCO = ['/login', '/registro', '/recuperar', '/restablecer'];
 
 function fechaDeHoy() {
   return new Date().toLocaleDateString('es-AR', {
@@ -25,7 +26,14 @@ export function Layout({ children }: { children: ReactNode }) {
     setAbiertoEn(nuevo ? pathname : null);
   };
 
-  if (RUTAS_SIN_MARCO.includes(pathname)) return <>{children}</>;
+  if (RUTAS_SIN_MARCO.includes(pathname)) {
+    return (
+      <>
+        <BotonTema className="btn-tema-flotante no-imprimir" />
+        {children}
+      </>
+    );
+  }
 
   // Personal (Administrador y Empleado): barra lateral
   if (usuario && usuario.rol !== 'CLIENTE' && !usuario.debeCambiarPassword) {
@@ -43,6 +51,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <div className="topbar-sub">Lavadero y lubricentro San José</div>
             </div>
             <div className="topbar-fecha">{fechaDeHoy()}</div>
+            <BotonTema />
           </header>
           <main className="flex-grow-1">{children}</main>
         </div>

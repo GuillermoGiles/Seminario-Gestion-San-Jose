@@ -1,9 +1,10 @@
 import type { Configuracion, HorarioAtencion } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { AppError } from "../errors/AppError";
-import { CONFIG_POR_DEFECTO, HORARIOS_POR_DEFECTO } from "../config/negocio";
+import { CONFIG_POR_DEFECTO, HORARIOS_POR_DEFECTO, SEGURIDAD } from "../config/negocio";
 import { aMinutos, hoyAR } from "../utils/fechas";
 import type { ConfiguracionInput } from "../validations/configuracion.validation";
+import { nombresServicios, serviciosDelTurno } from "../utils/turnoServicios";
 
 export type ConfigCompleta = Configuracion & { horarios: HorarioAtencion[] };
 
@@ -34,7 +35,7 @@ export async function publica() {
     horarios: c.horarios,
     anticipacionMaxDias: c.anticipacionMaxDias,
     anticipacionMinCancelHoras: c.anticipacionMinCancelHoras,
-    inactividadMin: c.inactividadMin,
+    inactividadMin: SEGURIDAD.inactividadMin,
   };
 }
 
@@ -47,7 +48,7 @@ type TurnoAfectado = { id: number; fecha: string; hora: string; duracionMin: num
 async function turnosAfectados(datos: ConfiguracionInput): Promise<TurnoAfectado[]> {
   const futuros = await prisma.turno.findMany({
     where: { fecha: { gte: hoyAR() }, estado: { in: ["CONFIRMADO", "EN_CURSO"] } },
-    include: { cliente: true, vehiculo: true, servicio: true },
+    include: { cliente: true, vehiculo: true, servicios: serviciosDelTurno },
     orderBy: [{ fecha: "asc" }, { hora: "asc" }],
   });
   const afectados: TurnoAfectado[] = [];
@@ -67,7 +68,7 @@ async function turnosAfectados(datos: ConfiguracionInput): Promise<TurnoAfectado
     if (fuera) {
       afectados.push({
         id: t.id, fecha: t.fecha, hora: t.hora, duracionMin: t.duracionMin,
-        cliente: `${t.cliente.apellido}, ${t.cliente.nombre}`, patente: t.vehiculo.patente, servicio: t.servicio.nombre,
+        cliente: `${t.cliente.apellido}, ${t.cliente.nombre}`, patente: t.vehiculo.patente, servicio: nombresServicios(t.servicios),
       });
     } else {
       delDia.push({ ini: inicio, fin });

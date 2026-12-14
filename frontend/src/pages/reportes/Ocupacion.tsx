@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Col, Form, Row } from 'react-bootstrap';
+import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EncabezadoPagina } from '../../components/Formulario';
 import { Cargando, ErrorCarga } from '../../components/Estado';
@@ -30,7 +31,16 @@ export function Ocupacion() {
   const [anio, setAnio] = useState(Number(hoyAR().slice(0, 4)));
   const [mes, setMes] = useState(Number(hoyAR().slice(5, 7)));
   const { data: e, loading, error } = useFetch<Estadisticas>(`/reportes/ocupacion?anio=${anio}&mes=${mes}`);
-  const anios = Array.from({ length: 4 }, (_, i) => Number(hoyAR().slice(0, 4)) - 2 + i);
+  // Meses disponibles: desde enero de hace 2 años hasta diciembre del año que viene
+  const anioActual = Number(hoyAR().slice(0, 4));
+  const meses = Array.from({ length: 4 * 12 }, (_, i) => ({ anio: anioActual - 2 + Math.floor(i / 12), mes: (i % 12) + 1 }));
+  const indice = meses.findIndex((m) => m.anio === anio && m.mes === mes);
+  const irA = (i: number) => {
+    const m = meses[i];
+    if (!m) return;
+    setAnio(m.anio);
+    setMes(m.mes);
+  };
   const pico = e?.porFranja.reduce((m, f) => Math.max(m, f.turnos), 0) ?? 0;
 
   return (
@@ -39,13 +49,12 @@ export function Ocupacion() {
         eyebrow="REPORTES"
         titulo="Estadísticas de ocupación"
         acciones={
-          <div className="d-flex gap-2">
-            <Form.Select aria-label="Mes" value={mes} onChange={(ev) => setMes(Number(ev.target.value))}>
-              {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+          <div className="selector-mes" role="group" aria-label="Mes del reporte">
+            <button type="button" className="btn-tema" onClick={() => irA(indice - 1)} disabled={indice <= 0} aria-label="Mes anterior"><FiChevronLeft aria-hidden /></button>
+            <Form.Select aria-label="Mes y año" value={indice} onChange={(ev) => irA(Number(ev.target.value))}>
+              {meses.map((m, i) => <option key={i} value={i}>{MESES[m.mes - 1]} {m.anio}</option>)}
             </Form.Select>
-            <Form.Select aria-label="Año" value={anio} onChange={(ev) => setAnio(Number(ev.target.value))}>
-              {anios.map((a) => <option key={a} value={a}>{a}</option>)}
-            </Form.Select>
+            <button type="button" className="btn-tema" onClick={() => irA(indice + 1)} disabled={indice >= meses.length - 1} aria-label="Mes siguiente"><FiChevronRight aria-hidden /></button>
           </div>
         }
       />

@@ -16,9 +16,6 @@ const RANGOS = {
   capacidad: [1, 20],
   anticipacionMaxDias: [1, 180],
   anticipacionMinCancelHoras: [0, 168],
-  inactividadMin: [5, 120],
-  intentosLogin: [3, 10],
-  minutosBloqueo: [5, 60],
 } as const;
 type CampoNumerico = keyof typeof RANGOS;
 
@@ -104,7 +101,7 @@ export function Configuracion() {
       <EncabezadoPagina
         eyebrow="ADMINISTRACIÓN"
         titulo="Configuración"
-        texto="Datos del establecimiento, horarios de atención y parámetros de la agenda y la seguridad."
+        texto="Datos del establecimiento, horarios de atención y parámetros de la agenda."
         acciones={<BotonCarga type="button" cargando={guardando} onClick={() => guardar(false)}><FiSave /> Guardar cambios</BotonCarga>}
       />
       {aviso && <Alert variant="success" dismissible onClose={() => setAviso(null)}>{aviso}</Alert>}
@@ -172,11 +169,16 @@ export function Configuracion() {
           <div className="card-sgi h-100">
             <div className="card-sgi-header"><h5>Seguridad</h5></div>
             <div className="card-sgi-body">
-              <Row>
-                <Col sm={6}>{numero('inactividadMin', 'Cierre por inactividad', 'Minutos sin actividad (RN-07)', 'min')}</Col>
-                <Col sm={6}>{numero('intentosLogin', 'Intentos de ingreso', 'Fallidos antes del bloqueo (RN-05)')}</Col>
-                <Col sm={6}>{numero('minutosBloqueo', 'Duración del bloqueo', 'Minutos de bloqueo temporal (RN-05)', 'min')}</Col>
-              </Row>
+              <p className="small text-muted">
+                Las políticas de seguridad son fijas del sistema y no se pueden modificar desde esta pantalla:
+                así nadie puede debilitarlas por error. Para cambiarlas hace falta una nueva versión del sistema.
+              </p>
+              <ul className="lista-seguridad mb-0">
+                <li><strong>Cierre por inactividad:</strong> 30 minutos sin actividad (RN-07)</li>
+                <li><strong>Intentos de ingreso:</strong> 5 fallidos antes del bloqueo (RN-05)</li>
+                <li><strong>Bloqueo temporal:</strong> 15 minutos (RN-05)</li>
+                <li><strong>Recuperar contraseña:</strong> enlace por correo, válido 30 minutos y de un solo uso (RN-06)</li>
+              </ul>
             </div>
           </div>
         </Col>

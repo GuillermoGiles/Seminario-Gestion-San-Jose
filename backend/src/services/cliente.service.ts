@@ -4,6 +4,7 @@ import { AppError } from "../errors/AppError";
 import type { ClienteCreate, ClienteUpdate } from "../validations/cliente.validation";
 import { hoyAR } from "../utils/fechas";
 import { esCliente, verificarAlcance, type Actor } from "./alcance.service";
+import { serviciosDelTurno } from "../utils/turnoServicios";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Módulo 2 · Clientes (CU-CLI-01 Registrar Datos de Cliente, CU-CLI-03 Editar Datos)
@@ -41,7 +42,7 @@ export async function findById(id: number, actor: Actor) {
       vehiculos: { orderBy: [{ activo: "desc" }, { patente: "asc" }] },
       turnos: {
         where: { fecha: { gte: hoyAR() }, estado: { in: ["CONFIRMADO", "EN_CURSO", "A_REPROGRAMAR"] } },
-        include: { servicio: { select: { nombre: true } }, vehiculo: { select: { patente: true } } },
+        include: { servicios: serviciosDelTurno, vehiculo: { select: { patente: true } } },
         orderBy: [{ fecha: "asc" }, { hora: "asc" }],
       },
       usuario: { select: { id: true, email: true, activo: true } },

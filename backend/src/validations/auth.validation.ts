@@ -25,14 +25,17 @@ export const loginSchema = z.object({
   password: z.string({ message: "La contraseña es obligatoria" }).min(1, "La contraseña es obligatoria"),
 });
 
-// CU-AUT-04 P1 Solicitud
-export const solicitarCodigoSchema = z.object({ email: emailSchema });
+// CU-AUT-04 P1 Solicitud del enlace
+export const solicitarEnlaceSchema = z.object({ email: emailSchema });
 
-// CU-AUT-04 P2 Restablecer
+const tokenSchema = z.string({ message: "Falta el enlace de recuperación" }).trim().min(20, "El enlace no es válido").max(100, "El enlace no es válido");
+
+export const validarEnlaceSchema = z.object({ token: tokenSchema });
+
+// CU-AUT-04 P2 Restablecer (desde el enlace del correo)
 export const restablecerSchema = z
   .object({
-    email: emailSchema,
-    codigo: z.string().trim().regex(/^\d{6}$/, "El código debe tener 6 dígitos"),
+    token: tokenSchema,
     password: passwordSchema,
     confirmarPassword: z.string({ message: "Confirmá la contraseña" }),
   })

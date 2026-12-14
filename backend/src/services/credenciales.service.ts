@@ -1,7 +1,7 @@
 import bcrypt from "bcrypt";
 import type { Usuario } from "@prisma/client";
 import { prisma } from "../config/prisma";
-import * as configuracion from "./configuracion.service";
+import { SEGURIDAD } from "../config/negocio";
 
 /**
  * CU-AUT-06 Validar Credenciales (caso de uso incluido por CU-AUT-02 y de extensión de CU-AUT-04).
@@ -27,7 +27,6 @@ let hashFalso: string | null = null;
 const HASH_FALSO = () => (hashFalso ??= bcrypt.hashSync("cuenta-inexistente", 10));
 
 export async function validarCredenciales(email: string, password: string): Promise<ResultadoValidacion> {
-  const config = await configuracion.obtener();
   // 1-2. Busca la cuenta y verifica que no esté bloqueada
   const usuario = await prisma.usuario.findUnique({ where: { email } });
   if (!usuario) {
@@ -44,14 +43,14 @@ export async function validarCredenciales(email: string, password: string): Prom
   const coincide = await bcrypt.compare(password, usuario.passwordHash);
   if (!coincide) {
     const intentos = usuario.intentosFallidos + 1;
-    if (intentos >= config.intentosLogin) {
+    if (intentos >= SEGURIDAD.intentosLogin) {
       // A2: al superar el límite se bloquea temporalmente
-      const bloqueadoHasta = new Date(Date.now() + config.minutosBloqueo * 60_000);
+      const bloqueadoHasta = new Date(Date.now() + SEGURIDAD.minutosBloqueo * 60_000);
       await prisma.usuario.update({ where: { id: usuario.id }, data: { intentosFallidos: 0, bloqueadoHasta } });
-      return { valido: false, motivo: "BLOQUEADA", minutosRestantes: config.minutosBloqueo };
+      return { valido: false, motivo: "BLOQUEADA", minutosRestantes: SEGURIDAD.minutosBloqueo };
     }
     await prisma.usuario.update({ where: { id: usuario.id }, data: { intentosFallidos: intentos } });
-    return { valido: false, motivo: "CREDENCIALES", intentosRestantes: config.intentosLogin - intentos }; // A1
+    return { valido: false, motivo: "CREDENCIALES", intentosRestantes: SEGURIDAD.intentosLogin - intentos }; // A1
   }
 
   // A3: cuenta deshabilitada
