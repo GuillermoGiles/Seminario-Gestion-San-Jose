@@ -194,10 +194,14 @@ async function main() {
       const s = await prisma.servicio.findUniqueOrThrow({ where: { id: sid }, include: { incluye: true } });
       const pasado = d < 0;
       const cancelado = pasado && n % 9 === 0;
-      const hora = horas[(n + k * 2) % horas.length];
+      const cierre = diaSemana(fecha) === 6 ? 12 * 60 : 17 * 60;
+      const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+      // Si el servicio no termina antes del cierre, se adelanta el horario
+      let i = (n + k * 2) % horas.length;
+      while (i > 0 && minutos(horas[i]) + s.duracionMin > cierre) i--;
+      const hora = horas[i];
       // Algunos turnos futuros llevan además un lavado (un turno admite varios servicios)
       const lavado = servicioId.get("Lavado básico")!;
-      const cierre = diaSemana(fecha) === 6 ? 12 * 60 : 17 * 60;
       const [hh, mm] = hora.split(":").map(Number);
       const entra = hh * 60 + mm + s.duracionMin + 30 <= cierre; // el lavado dura 30 min
       const extra = d > 0 && n % 4 === 0 && entra && sid !== lavado && !s.incluye.some((x) => x.servicioId === lavado)

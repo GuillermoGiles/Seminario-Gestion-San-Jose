@@ -25,7 +25,7 @@ const turnoInclude = {
 
 /**
  * RN-02: el Cliente cancela o reprograma con al menos N horas de anticipación
- * (parametrizable). El Administrador no tiene restricción.
+ * (parametrizable). El personal (Administrador o Empleado) no tiene restricción.
  * Un turno "a reprogramar" lo generó el local (bloqueo de agenda): no aplica RN-02.
  */
 function acciones(t: Pick<Turno, "estado" | "fecha" | "hora">, actor: Actor, anticipacionHoras: number) {

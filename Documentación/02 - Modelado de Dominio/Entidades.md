@@ -1,135 +1,99 @@
 # Modelo de Dominio — SGI San José
 
-Verificación del modelo (AG-C13) actualizada con lo que terminó implementado en el
-backend (`backend/prisma/schema.prisma`). La versión anterior guardaba el vehículo como
-texto dentro del cliente; desde la migración `20261020120000_vehiculos_lavados_estado_turno`
-el vehículo es una entidad propia, que es lo que pedía el dominio desde la Fase 1
-(un cliente puede tener varios autos y el historial es del auto, no de la persona).
+Modelo implementado en `backend/prisma/schema.prisma`, según la Actividad N.º 6 (modelo Entidad-Relación),
+con los cambios posteriores: un turno puede incluir varios servicios (`TurnoServicio`) y la recuperación
+de contraseña usa un enlace por correo (`CodigoRecuperacion.tokenHash`). Ambos llegaron con la migración
+`20261214120000_turnos_varios_servicios`, que conserva los turnos existentes.
 
 ## Diagrama de relaciones
 
 ```mermaid
 erDiagram
     USUARIO ||--o| CLIENTE : "es (si rol CLIENTE)"
+    USUARIO ||--o{ CODIGO_RECUPERACION : "pide"
     CLIENTE ||--o{ VEHICULO : "es titular de"
     CLIENTE ||--o{ TURNO : "reserva"
-    VEHICULO |o--o{ TURNO : "se atiende en"
-    TURNO ||--|{ TURNO_SERVICIO : "incluye"
+    VEHICULO ||--o{ TURNO : "se atiende en"
+    TURNO ||--|{ TURNO_SERVICIO : "incluye (1 a 5)"
     SERVICIO ||--o{ TURNO_SERVICIO : "se presta en"
-    VEHICULO ||--o{ LAVADO : "ingresa a"
-    SERVICIO ||--o{ LAVADO : "se presta en"
-    USUARIO ||--o{ LAVADO : "registra (empleado)"
+    TURNO ||--o{ NOTIFICACION : "genera"
+    TURNO |o--o| DETALLE_SERVICIO : "se registra en"
+    SERVICIO ||--o{ PRECIO_SERVICIO : "historial de precios"
+    SERVICIO ||--o{ COMBO_SERVICIO : "combo incluye"
     SERVICIO ||--o{ SERVICIO_INSUMO : "receta"
     INSUMO ||--o{ SERVICIO_INSUMO : "se usa en"
-    INSUMO ||--o{ MOVIMIENTO_STOCK : "historial"
-    TURNO |o--o{ CORREO : "recordatorio"
+    VEHICULO ||--o{ DETALLE_SERVICIO : "historial"
+    USUARIO ||--o{ DETALLE_SERVICIO : "realiza (empleado)"
+    DETALLE_SERVICIO ||--|{ DETALLE_SERVICIO_ITEM : "servicios hechos"
+    DETALLE_SERVICIO ||--o{ DETALLE_INSUMO : "insumos usados"
+    INSUMO ||--o{ MOVIMIENTO_STOCK : "movimientos"
+    DETALLE_SERVICIO |o--o{ MOVIMIENTO_STOCK : "descuenta"
 ```
+
+`Bloqueo`, `Configuracion` (fila única) y `HorarioAtencion` (uno por día de la semana) no se relacionan con otras tablas.
 
 ## Entidades
 
-### Usuario
-Cuenta para entrar al sistema. Roles: `ADMIN`, `EMPLEADO`, `CLIENTE`.
-- **id**, **email** (único), **nombre**, **passwordHash** (bcrypt, nunca se devuelve), **rol**, **createdAt**
+### Módulo 1 · Usuarios
 
-### Cliente
-Ficha de la persona que trae autos. Puede existir sin cuenta (la carga el personal en el
-mostrador) o estar vinculada a una cuenta `CLIENTE` (se registró en la web).
-- **id**, **nombre**, **dni** (único, opcional; se guarda sin puntos), **telefono**, **email** (único, opcional), **createdAt**
-- **usuarioId** (único, opcional) → `Usuario`
+**Usuario.** Cuenta para entrar. Roles `ADMIN`, `EMPLEADO`, `CLIENTE`.
+`email` único, `passwordHash` (bcrypt), `legajo` (obligatorio para EMPLEADO), `activo`,
+`intentosFallidos` y `bloqueadoHasta` (RN-05), `versionSesion` (al cerrar sesión o cambiar la contraseña se invalidan los tokens),
+`debeCambiarPassword` (contraseña temporal).
 
-Si alguien se registra con un email que el lubricentro ya tenía cargado, la cuenta se
-vincula a esa ficha y el cliente ve su historial desde el primer login.
+**CodigoRecuperacion.** Enlace de recuperación (RN-06): `tokenHash` (SHA-256 del token; el token real solo viaja por correo),
+`expiraEn` (30 min), `usado`. Pedir un enlace nuevo invalida los anteriores.
 
-### Vehiculo
-- **id**, **patente** (única, normalizada: sin espacios ni guiones, en mayúsculas; formatos AAA123 y AA123BB)
-- **marca**, **modelo**, **anio** (opcional), **km**
-- **kmUltimoService**, **fechaUltimoService**: con estos datos se calcula el **próximo service**
-  (cada 10.000 km o 6 meses, lo que pase primero). El estado (`ok`, `proximo`, `vencido`,
-  `sin-datos`) no se guarda: depende de la fecha de hoy y lo calcula la API en cada respuesta.
-- **clienteId** → `Cliente`
+### Módulo 2 · Clientes y vehículos
 
-### Servicio
-Catálogo del negocio.
-- **id**, **nombre**, **precio**, **desc**, **tipo** (`lavadero` | `lubricentro`)
+**Cliente.** Ficha de la persona: `nombre`, `apellido`, `dni` (único), `telefono`, `email`.
+Puede existir sin cuenta (la carga el personal) o estar vinculada a un `Usuario` CLIENTE.
 
-### Turno
-Reserva anticipada.
-- **id**, **fecha** (AAAA-MM-DD), **hora** (uno de los horarios de atención: cada 30 minutos de 08:00 a 17:30)
-- **estado**: `PENDIENTE → CONFIRMADO → EN_PROCESO → COMPLETADO`, o `CANCELADO` (ver *Diagrama de Estado.jpeg*)
-- **nota** (opcional), **createdAt**
-- **stockDescontado**: evita descontar insumos dos veces si el turno se vuelve a completar
-- **recordatorioEnviado**: el recordatorio automático sale una sola vez
-- **clienteId** → `Cliente`, **vehiculoId** (opcional) → `Vehiculo`
-- **servicios** → `Servicio` (N:M a través de `TurnoServicio`): uno o más por turno
+**Vehiculo.** `patente` (única, normalizada), `marca`, `modelo`, `anio`, `tipo`, `km`, `activo` y datos de baja.
+`kmProximoService` y `fechaProximoService` los calcula CU-SER-01. Pertenece a un `Cliente` (`Restrict`).
 
-Reglas: un horario admite un solo turno activo (los cancelados liberan el lugar); el vehículo
-tiene que ser del cliente; un `CLIENTE` siempre reserva a nombre de su propia ficha y solo puede
-cancelar sus turnos pendientes o confirmados. **Sin vehículo no se reserva** (la columna sigue siendo
-opcional porque, si después se borra el auto, el turno terminado queda en el historial con `SetNull`).
-Un turno puede incluir varios servicios, pero como
-máximo **uno de tipo lavadero** (no tiene sentido un Lavado Básico y un Premium juntos); los de
-lubricentro se combinan libremente. Al completarlo se descuentan los insumos de cada servicio y,
-si incluye alguno de lubricentro, se registra el service del vehículo. Su precio es la suma de
-sus servicios.
+### Módulo 3 · Agenda
 
-### TurnoServicio (N:M explícita)
-Tabla intermedia entre `Turno` y `Servicio`. Clave compuesta (**turnoId**, **servicioId**).
-Es **explícita** (y no la implícita de Prisma) para poder decidir el `onDelete` de cada lado.
-La migración `20261027120000_turno_varios_servicios` copió el `servicioId` de cada turno existente
-a esta tabla antes de borrar la columna: ningún turno perdió su servicio.
+**Turno.** `fecha`, `hora`, `estado` (`CONFIRMADO`, `EN_CURSO`, `REALIZADO`, `CANCELADO`, `A_REPROGRAMAR`), `canal`
+(`WEB`, `TELEFONO`, `PRESENCIAL`), `duracionMin` y `precio` (suma de sus servicios al reservar, RN-04),
+datos de cancelación, `reprogramado` y `recordatorioEnviado` (el recordatorio de 48 h sale una sola vez).
 
-### Lavado
-Auto que entra al lavadero **sin turno** y se registra al ingresar.
-- **id**, **fecha** (fecha y hora del ingreso), **precio** (copia del precio del servicio en ese
-  momento: si después cambia el precio, la caja de ese día no se altera), **observaciones**
-- **vehiculoId** → `Vehiculo`, **servicioId** → `Servicio` (tiene que ser de tipo lavadero),
-  **empleadoId** → `Usuario` (quien estaba logueado al registrarlo)
+**TurnoServicio.** Servicios de un turno. Clave (`turnoId`, `servicioId`), con la foto del `precio` y la `duracionMin`
+de cada servicio y su `orden`. Se borra con el turno (`Cascade`); un servicio usado en turnos no se borra (`Restrict`).
 
-### Insumo
-Productos que consume el taller (Visión y Alcance 5.1, control de insumos).
-- **id**, **nombre** (único), **unidad** (`litros` | `unidades`), **stock**, **stockMinimo**, **createdAt**
-- Está "bajo" cuando `stock <= stockMinimo`: aparece la alerta en Insumos, en el menú y en el panel.
+**Bloqueo.** Días u horas sin atención (`FERIADO`, `MANTENIMIENTO`, `OTRO`). Sin horas = día completo.
 
-### ServicioInsumo (receta)
-Qué insumos consume un servicio cada vez que se hace. Clave compuesta (**servicioId**, **insumoId**) + **cantidad**.
-Al completar un turno o registrar un lavado se descuenta según la receta; si no alcanza, el stock queda
-en 0 (el trabajo ya se hizo, no se frena) y el insumo queda en alerta.
+**Notificacion.** Cada correo: `tipo` (`CONFIRMADO`, `REPROGRAMADO`, `CANCELADO`, `A_REPROGRAMAR`, `RECORDATORIO`, `RECUPERACION`),
+destinatario, asunto, cuerpo, `resultado` (`PENDIENTE`, `ENVIADO`, `ERROR`, `OMITIDO`), intentos y próximo reintento.
 
-### MovimientoStock
-Historial de cada insumo: **cantidad** (positiva = carga, negativa = consumo o ajuste), **motivo**, **fecha**.
-El stock no se edita directo: siempre se mueve con un movimiento, así queda registrado por qué cambió.
+### Módulo 4 · Servicios, historial y stock
 
-### Correo
-Registro de cada recordatorio: **destinatario**, **asunto**, **cuerpo**, **estado** (`ENVIADO` | `SIMULADO` | `FALLIDO`),
-**error**, **createdAt**, **turnoId** (opcional). Sin SMTP configurado queda `SIMULADO`.
+**Servicio.** `nombre` (único), `tipo` (`SERVICIO` o `COMBO`), `duracionMin`, `activo`.
 
-## Relaciones y `onDelete` (decididos a conciencia, C17)
+**PrecioServicio.** Historial de precios; el vigente es el de mayor `vigenteDesde` que ya empezó (CU-SER-04).
 
-| Relación | Tipo | onDelete | Por qué |
-| :--- | :---: | :---: | :--- |
-| Usuario → Cliente | 1:0..1 | SetNull | Si se borra la cuenta, la ficha y su historial se conservan. |
-| Cliente → Vehiculo | 1:N | Cascade | Un auto no tiene sentido sin su titular. |
-| Cliente → Turno | 1:N | Restrict | No se borra un cliente con turnos: se perdería el historial. |
-| Vehiculo → Turno | 1:N | SetNull | El turno queda en el historial aunque se dé de baja el auto. |
-| Turno → TurnoServicio | 1:N | Cascade | Los renglones son parte del turno: si se borra el turno, se van. |
-| Servicio → TurnoServicio | 1:N | Restrict | No se borra un servicio que figura en algún turno: se perdería el historial (la API responde 409). |
-| Vehiculo → Lavado | 1:N | Restrict | Los lavados son la caja del día. |
-| Servicio → Lavado | 1:N | Restrict | Idem. |
-| Usuario → Lavado | 1:N | Restrict | Queda registrado qué empleado lo hizo. |
-| Servicio → ServicioInsumo | 1:N | Cascade | La receta es parte del servicio. |
-| Insumo → ServicioInsumo | 1:N | Cascade | Si se borra un insumo, sale de las recetas. |
-| Insumo → MovimientoStock | 1:N | Cascade | El historial pertenece al insumo. |
-| Turno → Correo | 1:N | SetNull | El registro del envío queda aunque se borre el turno. |
+**ComboServicio.** Servicios que forman un combo (al menos 2).
 
-Combinadas: borrar un cliente **sin** turnos borra sus vehículos (Cascade); si **tiene** turnos,
-Postgres frena toda la operación (Restrict) y la API responde `409`.
+**ServicioInsumo.** Receta: insumos y cantidades habituales de un servicio (sugerencia en CU-SER-01).
 
-## Migración de datos existentes
+**DetalleServicio.** Servicio realizado (CU-SER-01): fecha, km, total, empleado, turno opcional y el próximo service calculado.
+**DetalleServicioItem** guarda los servicios hechos con su precio y **DetalleInsumo** los insumos usados.
 
-La base ya tenía clientes con el vehículo como texto. La migración, antes de borrar esas columnas,
-crea un `Vehiculo` por cliente (patente normalizada; "Marca Modelo" partido en el primer espacio)
-y vincula cada turno existente al vehículo de su cliente, en estado `PENDIENTE`.
+**Insumo.** `nombre` + `marca` (únicos juntos), `unidad` (`L`, `KG` o `UNIDAD`; las unidades solo admiten cantidades enteras),
+`stockActual`, `umbralMinimo` e intervalos `intervaloKm` / `intervaloMeses` (aceites y filtros).
 
-La migración `20261021120000_insumos_dni_recordatorios` agrega las tablas de insumos y correos, el DNI del
-cliente y los dos indicadores del turno. Como son columnas nuevas con valor por defecto o tablas nuevas,
-no hay datos existentes que transformar.
+**MovimientoStock.** Ingresos, egresos (por servicio realizado) y ajustes, con el stock resultante.
+
+### Módulo 5 · Configuración
+
+**Configuracion.** Datos del local, `capacidad`, `intervaloMin`, `anticipacionMaxDias` y `anticipacionMinCancelHoras` (RN-02).
+Los parámetros de seguridad (RN-05 y RN-07) no están acá: son constantes del código (`config/negocio.ts`).
+
+**HorarioAtencion.** Apertura y cierre de cada día de la semana, o cerrado.
+
+## Próximo service (CU-SER-01)
+
+Al registrar un servicio realizado se toman los insumos usados que tienen intervalo (por ejemplo, el filtro de aceite
+"cada 10.000 km / 6 meses") y se usa el menor: `kmProximoService = km actual + intervaloKm` y
+`fechaProximoService = fecha + intervaloMeses`. Si ningún insumo usado tiene intervalo, el próximo service del
+vehículo no cambia. No depende del turno: solo del registro del servicio realizado.
