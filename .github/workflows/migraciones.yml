@@ -9,7 +9,7 @@ name: Migrar base
 on:
   push:
     branches: [main]
-    paths: ["backend/prisma/migrations/**"]
+    paths: ["backend/prisma/migrations/**", ".github/workflows/migraciones.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -28,6 +28,7 @@ jobs:
       DATABASE_URL: ${{ secrets.DIRECT_URL }}
     steps:
       - name: Verificar el secret
+        working-directory: .
         run: |
           if [ -z "$DIRECT_URL" ]; then
             echo "::error::Falta el secret DIRECT_URL (Settings → Secrets and variables → Actions)."
