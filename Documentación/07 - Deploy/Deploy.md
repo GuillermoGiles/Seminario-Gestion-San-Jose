@@ -59,6 +59,12 @@ En GitHub, entrá a **Settings → Secrets and variables → Actions** y cargá:
 
 Para probarlo, andá a **Actions → Tareas programadas → Run workflow**.
 
+### Migraciones automáticas
+
+`.github/workflows/migraciones.yml` aplica `prisma migrate deploy` a Supabase cada vez que llega a `main` una
+migración nueva (también se puede correr a mano en **Actions → Migrar base → Run workflow**). Necesita el secret
+`DIRECT_URL` con la conexión **Session pooler** (puerto 5432) de Supabase.
+
 ## 4. Integración continua
 
 `.github/workflows/ci.yml` corre en cada push y pull request:
