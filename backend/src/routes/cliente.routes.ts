@@ -11,7 +11,7 @@ router.get("/", personal, validateQuery(clienteFiltroSchema), clienteController.
 router.get("/mio", authorize("CLIENTE"), clienteController.miFicha);
 router.get("/:id", validateParams(idParamSchema), clienteController.getById); // RN-01 en el service
 // CU-CLI-01: actores Cliente y Administrador
-router.post("/", authorize("ADMIN", "CLIENTE"), validate(clienteCreateSchema), clienteController.create);
+router.post("/", authorize("ADMIN", "EMPLEADO", "CLIENTE"), validate(clienteCreateSchema), clienteController.create);
 // CU-CLI-03
 router.put("/:id", authorize("ADMIN", "CLIENTE"), validateParams(idParamSchema), validate(clienteUpdateSchema), clienteController.update);
 

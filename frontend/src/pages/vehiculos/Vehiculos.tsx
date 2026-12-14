@@ -22,7 +22,7 @@ const PATENTE = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2})$/;
 export function Vehiculos() {
   const { tieneRol } = useAuth();
   const esCliente = tieneRol('CLIENTE');
-  const esAdmin = tieneRol('ADMIN');
+  const esPersonal = tieneRol('ADMIN', 'EMPLEADO');
   const navigate = useNavigate();
 
   const [patente, setPatente] = useState('');
@@ -62,7 +62,7 @@ export function Vehiculos() {
         eyebrow={esCliente ? 'MI CUENTA' : 'CLIENTES Y VEHÍCULOS'}
         titulo={esCliente ? 'Mis vehículos' : 'Vehículos'}
         texto={esCliente ? 'Tus vehículos registrados y su próximo service estimado.' : 'Buscá un vehículo por su patente o recorré el listado.'}
-        acciones={(esCliente || esAdmin) && <Link to="/vehiculos/nuevo" className="btn-sgi"><FiPlus /> Agregar vehículo</Link>}
+        acciones={(esCliente || esPersonal) && <Link to="/vehiculos/nuevo" className="btn-sgi"><FiPlus /> Agregar vehículo</Link>}
       />
 
       {!esCliente && (
@@ -87,7 +87,7 @@ export function Vehiculos() {
             {noRegistrada && (
               <Alert variant="warning" className="mt-3 mb-0">
                 Vehículo no registrado: <strong>{noRegistrada}</strong>.{' '}
-                {esAdmin && <Link to={`/vehiculos/nuevo?patente=${noRegistrada}`} className="fw-bold">Registrarlo</Link>}
+                {esPersonal && <Link to={`/vehiculos/nuevo?patente=${noRegistrada}`} className="fw-bold">Registrarlo</Link>}
               </Alert>
             )}
           </div>

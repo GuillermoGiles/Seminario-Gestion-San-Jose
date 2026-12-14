@@ -7,7 +7,7 @@ import { Cargando } from '../../components/Estado';
 import { BotonCarga, EtiquetaActivo, EtiquetaAlerta } from '../../components/Ui';
 import { useFetch } from '../../hooks/useFetch';
 import { apiFetch, descargar } from '../../services/api';
-import { decimal, hoyAR, mensajeDeError, TEXTO_UNIDAD, validarRango } from '../../utils/formato';
+import { decimal, hoyAR, mensajeDeError, numeroSegunUnidad, TEXTO_UNIDAD, validarRango } from '../../utils/formato';
 import { exportarPDF } from '../../utils/pdf';
 import type { Insumo, Unidad } from '../../types';
 
@@ -83,7 +83,7 @@ export function ReporteStock() {
       desde: reporte.desde,
       hasta: reporte.hasta,
       columnas: ['Insumo', 'Unidad', 'Stock inicial', 'Ingresos', 'Consumo', 'Ajustes', 'Stock actual', 'Umbral', 'Estado'],
-      filas: reporte.filas.map((f) => [`${f.insumo} ${f.marca}`.trim(), TEXTO_UNIDAD[f.unidad], decimal(f.stockInicial), decimal(f.ingresos), decimal(f.consumo), decimal(f.ajustes), decimal(f.stockActual), decimal(f.umbral), f.estado === 'BAJO_UMBRAL' ? 'Bajo umbral' : 'OK']),
+      filas: reporte.filas.map((f) => [`${f.insumo} ${f.marca}`.trim(), TEXTO_UNIDAD[f.unidad], ...[f.stockInicial, f.ingresos, f.consumo, f.ajustes, f.stockActual, f.umbral].map((v) => numeroSegunUnidad(v, f.unidad)), f.estado === 'BAJO_UMBRAL' ? 'Bajo umbral' : 'OK']),
       totales: ['Totales', '', decimal(t.stockInicial), decimal(t.ingresos), decimal(t.consumo), decimal(t.ajustes), decimal(t.stockActual), '', `${reporte.criticos} crítico(s)`],
       archivo: `stock_${reporte.desde}_${reporte.hasta}.pdf`,
       horizontal: true,
@@ -136,12 +136,12 @@ export function ReporteStock() {
               columnas={[
                 { titulo: 'Insumo', celda: (f) => <><strong>{f.insumo}</strong> <span className="text-muted small">{f.marca}</span></>, orden: (f) => f.insumo },
                 { titulo: 'Unidad', celda: (f) => TEXTO_UNIDAD[f.unidad] },
-                { titulo: 'Stock inicial', className: 'text-end', celda: (f) => decimal(f.stockInicial), orden: (f) => f.stockInicial },
-                { titulo: 'Ingresos', className: 'text-end', celda: (f) => decimal(f.ingresos), orden: (f) => f.ingresos },
-                { titulo: 'Consumo', className: 'text-end', celda: (f) => decimal(f.consumo), orden: (f) => f.consumo },
-                { titulo: 'Ajustes', className: 'text-end', celda: (f) => decimal(f.ajustes), orden: (f) => f.ajustes },
-                { titulo: 'Stock actual', className: 'text-end', celda: (f) => <strong>{decimal(f.stockActual)}</strong>, orden: (f) => f.stockActual },
-                { titulo: 'Umbral', className: 'text-end', celda: (f) => decimal(f.umbral) },
+                { titulo: 'Stock inicial', className: 'text-end', celda: (f) => numeroSegunUnidad(f.stockInicial, f.unidad), orden: (f) => f.stockInicial },
+                { titulo: 'Ingresos', className: 'text-end', celda: (f) => numeroSegunUnidad(f.ingresos, f.unidad), orden: (f) => f.ingresos },
+                { titulo: 'Consumo', className: 'text-end', celda: (f) => numeroSegunUnidad(f.consumo, f.unidad), orden: (f) => f.consumo },
+                { titulo: 'Ajustes', className: 'text-end', celda: (f) => numeroSegunUnidad(f.ajustes, f.unidad), orden: (f) => f.ajustes },
+                { titulo: 'Stock actual', className: 'text-end', celda: (f) => <strong>{numeroSegunUnidad(f.stockActual, f.unidad)}</strong>, orden: (f) => f.stockActual },
+                { titulo: 'Umbral', className: 'text-end', celda: (f) => numeroSegunUnidad(f.umbral, f.unidad) },
                 { titulo: 'Estado', celda: (f) => (f.estado === 'BAJO_UMBRAL' ? <EtiquetaAlerta>Bajo umbral</EtiquetaAlerta> : <EtiquetaActivo activo textos={['OK', '']} />), orden: (f) => f.estado },
               ]}
               pie={

@@ -1,25 +1,28 @@
-# API SGI San José — se corre de arriba hacia abajo con la extensión REST Client.
-# Requiere la base con el seed cargado (docker compose up + migrate + seed).
-# Cada entidad tiene su camino feliz y sus casos de error: 400, 401, 403, 404 y 409.
+# API SGI San José — se corre de arriba hacia abajo con la extensión REST Client (VS Code).
+# Requiere la base con el seed cargado (npx prisma migrate deploy && npx prisma db seed) y el backend en el puerto 3000.
+# Cada módulo tiene su camino feliz y sus casos de error: 400, 401, 403, 404 y 409.
+# Los turnos usan una fecha a 3 días; si cae domingo o en un bloqueo, cambiá el desplazamiento de @diaTurno.
 
 @baseUrl = http://localhost:3000
 @hoy = {{$datetime "YYYY-MM-DD"}}
+@diaTurno = {{$datetime "YYYY-MM-DD" 3 d}}
+@mes = {{$datetime "YYYY-MM"}}
 
-### Hello API
-GET {{baseUrl}}/
+### Hola API
+GET {{baseUrl}}/api
 
-### 404 en JSON: ruta inexistente
+### 404: ruta inexistente (respuesta en JSON)
 GET {{baseUrl}}/api/no-existe
 
 ### ================================================================
-### AUTH — sesiones de los tres roles (las usan todos los requests)
+### MÓDULO 1 · AUTENTICACIÓN (sesiones de los tres roles)
 ### ================================================================
 
 # @name loginAdmin
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
-{ "email": "admin@sanjose.test", "password": "AdminPassword123" }
+{ "email": "admin@sanjose.test", "password": "Admin1234" }
 
 ###
 @tokenAdmin = {{loginAdmin.response.body.token}}
@@ -28,7 +31,7 @@ Content-Type: application/json
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
-{ "email": "empleado@sanjose.test", "password": "EmpleadoPassword123" }
+{ "email": "empleado@sanjose.test", "password": "Empleado1234" }
 
 ###
 @tokenEmpleado = {{loginEmpleado.response.body.token}}
@@ -37,622 +40,326 @@ Content-Type: application/json
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
-{ "email": "cliente@sanjose.test", "password": "ClientePassword123" }
+{ "email": "cliente@sanjose.test", "password": "Cliente1234" }
 
 ###
 @tokenCliente = {{loginCliente.response.body.token}}
 
-### Quién soy (rehidratación del AuthProvider al recargar)
+### Quién soy
 GET {{baseUrl}}/api/auth/yo
 Authorization: Bearer {{tokenCliente}}
 
 ### 401: quién soy sin token
 GET {{baseUrl}}/api/auth/yo
 
-### 401: login con contraseña incorrecta (mismo mensaje que email inexistente)
+### 401: contraseña incorrecta (mismo mensaje que un correo inexistente; a los 5 intentos se bloquea 15 min)
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
-{ "email": "admin@sanjose.test", "password": "PasswordEquivocada" }
+{ "email": "empleado@sanjose.test", "password": "Equivocada1" }
 
-### Registro público: crea cuenta CLIENTE + ficha de cliente. El "rol" del body se ignora.
+### 400: registro con datos inválidos (V-02 DNI, V-04 contraseña, contraseñas distintas)
 POST {{baseUrl}}/api/auth/registro
 Content-Type: application/json
 
-{
-  "nombre": "Nuevo Conductor",
-  "email": "nuevo@sanjose.test",
-  "telefono": "221-555-9000",
-  "password": "Password123",
-  "rol": "ADMIN"
-}
+{ "nombre": "Ana", "apellido": "López", "dni": "123", "email": "ana@mail.test", "telefono": "2215550000", "password": "corta", "confirmarPassword": "otra" }
 
-### 409: registro con email ya usado
+### 409: registro con un correo ya usado
 POST {{baseUrl}}/api/auth/registro
 Content-Type: application/json
 
-{ "nombre": "Duplicado", "email": "nuevo@sanjose.test", "telefono": "221-555-9001", "password": "Password123" }
+{ "nombre": "Lucía", "apellido": "Fernández", "dni": "31222333", "email": "cliente@sanjose.test", "telefono": "2215551234", "password": "Cliente1234", "confirmarPassword": "Cliente1234" }
 
-### 400: registro sin teléfono y con contraseña corta
-POST {{baseUrl}}/api/auth/registro
+### Recuperar contraseña: envía el enlace por correo. La respuesta es la misma aunque el correo no exista.
+### Con MOSTRAR_CODIGO=1 (desarrollo) el enlace se imprime en la consola del backend.
+POST {{baseUrl}}/api/auth/recuperar/solicitar
 Content-Type: application/json
 
-{ "nombre": "Test", "email": "invalido@test.com", "password": "123" }
+{ "email": "cliente@sanjose.test" }
+
+### 400: enlace inválido o vencido
+POST {{baseUrl}}/api/auth/recuperar/restablecer
+Content-Type: application/json
+
+{ "token": "este-enlace-no-existe-1234567890", "password": "NuevaClave123", "confirmarPassword": "NuevaClave123" }
+
+### 403: un empleado no administra usuarios
+GET {{baseUrl}}/api/usuarios
+Authorization: Bearer {{tokenEmpleado}}
+
+### Usuarios (ADMIN)
+GET {{baseUrl}}/api/usuarios?rol=EMPLEADO
+Authorization: Bearer {{tokenAdmin}}
+
+### 400: un empleado sin legajo
+POST {{baseUrl}}/api/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Pedro", "apellido": "Gómez", "email": "pedro@sanjose.test", "rol": "EMPLEADO", "password": "Empleado1234" }
+
+### Configuración pública (horarios, anticipaciones y minutos de inactividad fijos)
+GET {{baseUrl}}/api/configuracion/publica
+
+### 403: solo el ADMIN ve la configuración completa
+GET {{baseUrl}}/api/configuracion
+Authorization: Bearer {{tokenEmpleado}}
 
 ### ================================================================
-### SERVICIOS — catálogo público, gestión solo ADMIN
+### MÓDULO 2 · CLIENTES Y VEHÍCULOS
 ### ================================================================
 
-### Catálogo (público)
-GET {{baseUrl}}/api/servicios
-
-### Filtrar por tipo
-GET {{baseUrl}}/api/servicios?tipo=lavadero
-
-### 404: servicio inexistente
-GET {{baseUrl}}/api/servicios/9999
-
-### 400: id no numérico
-GET {{baseUrl}}/api/servicios/abc
-
-### Crear (ADMIN)
-# @name servicioNuevo
-POST {{baseUrl}}/api/servicios
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "nombre": "Encerado", "precio": 9000, "desc": "Cera líquida con lustrado a máquina", "tipo": "lavadero" }
-
-###
-@servicioId = {{servicioNuevo.response.body.id}}
-
-### Editar (ADMIN)
-PUT {{baseUrl}}/api/servicios/{{servicioId}}
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "precio": 9500 }
-
-### 401: crear sin token
-POST {{baseUrl}}/api/servicios
-Content-Type: application/json
-
-{ "nombre": "X", "precio": 1, "desc": "X", "tipo": "lavadero" }
-
-### 403: crear con EMPLEADO
-POST {{baseUrl}}/api/servicios
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "nombre": "X", "precio": 1, "desc": "X", "tipo": "lavadero" }
-
-### 400: precio negativo y tipo inválido
-POST {{baseUrl}}/api/servicios
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "nombre": "Mal", "precio": -5, "desc": "Mal", "tipo": "gomeria" }
-
-### 409: borrar un servicio que ya tiene turnos (onDelete: Restrict)
-DELETE {{baseUrl}}/api/servicios/1
-Authorization: Bearer {{tokenAdmin}}
-
-### Borrar el servicio creado recién (204)
-DELETE {{baseUrl}}/api/servicios/{{servicioId}}
-Authorization: Bearer {{tokenAdmin}}
-
-### 404: borrar uno que ya no existe
-DELETE {{baseUrl}}/api/servicios/{{servicioId}}
-Authorization: Bearer {{tokenAdmin}}
-
-### ================================================================
-### CLIENTES — gestión del personal y portal del cliente
-### ================================================================
-
-### Listar (EMPLEADO). ?q= busca por nombre, teléfono o patente
-GET {{baseUrl}}/api/clientes?q=toyota
+### Directorio de clientes (personal)
+GET {{baseUrl}}/api/clientes?texto=fern
 Authorization: Bearer {{tokenEmpleado}}
 
-### Detalle con vehículos (y su próximo service) y turnos
-GET {{baseUrl}}/api/clientes/1
-Authorization: Bearer {{tokenEmpleado}}
-
-### Alta de cliente con su primer vehículo (la patente se normaliza: AB456CD)
-# @name clienteNuevo
-POST {{baseUrl}}/api/clientes
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{
-  "nombre": "María López",
-  "telefono": "221-611-2233",
-  "email": "maria@mail.test",
-  "vehiculo": { "patente": "ab 456-cd", "marca": "Peugeot", "modelo": "208", "anio": 2020, "km": 15000 }
-}
-
-###
-@clienteId = {{clienteNuevo.response.body.id}}
-
-### Editar
-PUT {{baseUrl}}/api/clientes/{{clienteId}}
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "telefono": "221-611-0000" }
-
-### 400: alta sin teléfono y con patente inválida
-POST {{baseUrl}}/api/clientes
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "nombre": "Incompleto", "vehiculo": { "patente": "1234", "marca": "X", "modelo": "Y" } }
-
-### 409: email de cliente repetido
-POST {{baseUrl}}/api/clientes
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "nombre": "Otra María", "telefono": "221-611-9999", "email": "maria@mail.test" }
-
-### 403: un CLIENTE no ve el directorio
+### 403: un cliente no ve el directorio
 GET {{baseUrl}}/api/clientes
 Authorization: Bearer {{tokenCliente}}
 
-### 403: un EMPLEADO no borra clientes
-DELETE {{baseUrl}}/api/clientes/{{clienteId}}
-Authorization: Bearer {{tokenEmpleado}}
-
-### 409: borrar un cliente con turnos (onDelete: Restrict)
-DELETE {{baseUrl}}/api/clientes/1
-Authorization: Bearer {{tokenAdmin}}
-
-### Borrar el cliente creado (sin turnos: sus vehículos se borran en cascada)
-DELETE {{baseUrl}}/api/clientes/{{clienteId}}
-Authorization: Bearer {{tokenAdmin}}
-
-### 404: cliente inexistente
-PUT {{baseUrl}}/api/clientes/9999
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "nombre": "Nadie" }
-
-### Portal: mi ficha (CLIENTE)
+### Mi ficha (cliente)
+# @name miFicha
 GET {{baseUrl}}/api/clientes/mio
 Authorization: Bearer {{tokenCliente}}
 
-### Portal: editar mi teléfono
-PUT {{baseUrl}}/api/clientes/mio
-Authorization: Bearer {{tokenCliente}}
-Content-Type: application/json
-
-{ "telefono": "221-555-1234" }
-
-### 403: el personal no tiene "mi ficha"
-GET {{baseUrl}}/api/clientes/mio
-Authorization: Bearer {{tokenAdmin}}
-
-### ================================================================
-### VEHÍCULOS
-### ================================================================
-
-### Directorio con estado del service (EMPLEADO). ?q= patente, marca, modelo o titular
-GET {{baseUrl}}/api/vehiculos
-Authorization: Bearer {{tokenEmpleado}}
-
-### Historial de un vehículo (turnos y lavados)
-GET {{baseUrl}}/api/vehiculos/1
-Authorization: Bearer {{tokenEmpleado}}
-
-### Alta por el personal (indica el titular)
-# @name vehiculoNuevo
-POST {{baseUrl}}/api/vehiculos
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "patente": "AE 321 KL", "marca": "Chevrolet", "modelo": "Onix", "anio": 2022, "km": 20000, "clienteId": 1 }
-
 ###
-@vehiculoId = {{vehiculoNuevo.response.body.id}}
+@miClienteId = {{miFicha.response.body.id}}
 
-### Alta por un CLIENTE: queda a su nombre aunque mande otro clienteId
-POST {{baseUrl}}/api/vehiculos
-Authorization: Bearer {{tokenCliente}}
-Content-Type: application/json
-
-{ "patente": "AF 777 MM", "marca": "Renault", "modelo": "Sandero", "clienteId": 1 }
-
-### Registrar service con los km actuales
-POST {{baseUrl}}/api/vehiculos/{{vehiculoId}}/service
+### 409: alta de cliente con DNI existente (el empleado también da de alta clientes)
+POST {{baseUrl}}/api/clientes
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "km": 21000 }
+{ "nombre": "Blas", "apellido": "Telechea", "dni": "28456921", "telefono": "1112345678", "email": "blas2@mail.test" }
 
-### 400: personal sin indicar titular
-POST {{baseUrl}}/api/vehiculos
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "patente": "AG111BB", "marca": "Fiat", "modelo": "Uno" }
-
-### 400: patente con formato inválido
-POST {{baseUrl}}/api/vehiculos
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "patente": "1234AB", "marca": "Fiat", "modelo": "Uno", "clienteId": 1 }
-
-### 409: patente repetida
-POST {{baseUrl}}/api/vehiculos
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "patente": "AE321KL", "marca": "Chevrolet", "modelo": "Onix", "clienteId": 2 }
-
-### 403: un CLIENTE no ve el directorio de vehículos
+### Mis vehículos (el cliente ve solo los suyos)
+# @name misVehiculos
 GET {{baseUrl}}/api/vehiculos
 Authorization: Bearer {{tokenCliente}}
 
-### 403: un EMPLEADO no borra vehículos
-DELETE {{baseUrl}}/api/vehiculos/{{vehiculoId}}
+###
+@miVehiculoId = {{misVehiculos.response.body.0.id}}
+@otroVehiculoId = {{misVehiculos.response.body.1.id}}
+
+### Búsqueda por patente (personal)
+GET {{baseUrl}}/api/vehiculos/buscar?patente=ab123cd
 Authorization: Bearer {{tokenEmpleado}}
 
-### Borrar (ADMIN)
-DELETE {{baseUrl}}/api/vehiculos/{{vehiculoId}}
-Authorization: Bearer {{tokenAdmin}}
-
-### El CLIENTE agrega un auto en "Mis autos" (queda a su nombre)...
-# @name autoDelCliente
+### 400: patente con formato inválido (V-05)
 POST {{baseUrl}}/api/vehiculos
 Authorization: Bearer {{tokenCliente}}
 Content-Type: application/json
 
-{ "patente": "AH555CC", "marca": "Renault", "modelo": "Kwid" }
+{ "patente": "AB1234", "marca": "Fiat", "modelo": "Cronos", "anio": 2022, "tipo": "AUTO", "km": 10000 }
 
-### ...y lo elimina (204: es suyo y no tiene turnos reservados)
-DELETE {{baseUrl}}/api/vehiculos/{{autoDelCliente.response.body.id}}
+### 409: patente ya registrada
+POST {{baseUrl}}/api/vehiculos
 Authorization: Bearer {{tokenCliente}}
+Content-Type: application/json
 
-### 403: un CLIENTE no puede eliminar el auto de otro cliente
-DELETE {{baseUrl}}/api/vehiculos/1
-Authorization: Bearer {{tokenCliente}}
+{ "patente": "AB123CD", "marca": "Fiat", "modelo": "Cronos", "anio": 2022, "tipo": "AUTO", "km": 10000 }
 
-### 409: un CLIENTE no puede eliminar un auto con turnos reservados (AB123CD tiene uno en el seed)
-DELETE {{baseUrl}}/api/vehiculos/4
-Authorization: Bearer {{tokenCliente}}
-
-### 404: vehículo inexistente
-GET {{baseUrl}}/api/vehiculos/9999
+### 403: el empleado no da de baja vehículos
+GET {{baseUrl}}/api/vehiculos/{{miVehiculoId}}/baja
 Authorization: Bearer {{tokenEmpleado}}
 
 ### ================================================================
-### TURNOS
+### MÓDULO 3 · AGENDA Y TURNOS
 ### ================================================================
 
-### Horarios libres de hoy (público)
-GET {{baseUrl}}/api/turnos/disponibles?fecha={{hoy}}
+### Catálogo para reservar
+# @name catalogo
+GET {{baseUrl}}/api/servicios?activo=true
+Authorization: Bearer {{tokenCliente}}
 
-### 400: disponibles sin fecha
-GET {{baseUrl}}/api/turnos/disponibles
+### Días con lugar en el mes para "Cambio de aceite y filtro" + "Lavado básico" (ids 1 y 3 del seed)
+GET {{baseUrl}}/api/agenda/disponibilidad/mes?mes={{mes}}&servicioIds=1,3
+Authorization: Bearer {{tokenCliente}}
 
-### Agenda del día (EMPLEADO). También ?estado=PENDIENTE
-GET {{baseUrl}}/api/turnos?fecha={{hoy}}
-Authorization: Bearer {{tokenEmpleado}}
+### Franjas del día para esos dos servicios (duración sumada: 75 min)
+GET {{baseUrl}}/api/agenda/disponibilidad?fecha={{diaTurno}}&servicioIds=1,3
+Authorization: Bearer {{tokenCliente}}
 
-### Reserva del CLIENTE con varios servicios (siempre a nombre de su ficha). El vehículo 4 es su Hilux en el seed
-# @name turnoCliente
+### 400: servicio repetido
+GET {{baseUrl}}/api/agenda/disponibilidad?fecha={{diaTurno}}&servicioIds=1,1
+Authorization: Bearer {{tokenCliente}}
+
+### 400: "Lavado básico" ya está incluido en el "Combo service completo" (id 6)
+GET {{baseUrl}}/api/agenda/disponibilidad?fecha={{diaTurno}}&servicioIds=6,3
+Authorization: Bearer {{tokenCliente}}
+
+### Reserva en línea con dos servicios (envía el correo de confirmación)
+# @name reserva
 POST {{baseUrl}}/api/turnos
 Authorization: Bearer {{tokenCliente}}
 Content-Type: application/json
 
-{ "fecha": "2030-01-15", "hora": "10:00", "servicioIds": [1, 3, 2], "vehiculoId": 4, "nota": "Aceite, alineación y lavado premium" }
+{ "vehiculoId": {{miVehiculoId}}, "servicioIds": [1, 3], "fecha": "{{diaTurno}}", "hora": "08:00", "observaciones": "Aceite y lavado" }
 
 ###
-@turnoId = {{turnoCliente.response.body.id}}
+@turnoId = {{reserva.response.body.id}}
 
-### Mis turnos (CLIENTE)
-GET {{baseUrl}}/api/turnos/mios
+### 409: el mismo vehículo ya tiene turno en esa franja
+POST {{baseUrl}}/api/turnos
 Authorization: Bearer {{tokenCliente}}
+Content-Type: application/json
 
-### 409: mismo horario ya ocupado
+{ "vehiculoId": {{miVehiculoId}}, "servicioIds": [2], "fecha": "{{diaTurno}}", "hora": "08:00" }
+
+### 400: sin servicios
+POST {{baseUrl}}/api/turnos
+Authorization: Bearer {{tokenCliente}}
+Content-Type: application/json
+
+{ "vehiculoId": {{miVehiculoId}}, "servicioIds": [], "fecha": "{{diaTurno}}", "hora": "08:00" }
+
+### 403: la reserva en línea es solo para clientes; el personal usa /manual
 POST {{baseUrl}}/api/turnos
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "fecha": "2030-01-15", "hora": "10:00", "servicioIds": [1], "clienteId": 1, "vehiculoId": 1 }
+{ "vehiculoId": {{miVehiculoId}}, "servicioIds": [2], "fecha": "{{diaTurno}}", "hora": "13:00" }
 
-### 400: dos servicios de lavadero en el mismo turno (Lavado Premium + Lavado Básico)
-POST {{baseUrl}}/api/turnos
+### Comprobante: lista los servicios y el total
+GET {{baseUrl}}/api/turnos/{{turnoId}}/comprobante
+Authorization: Bearer {{tokenCliente}}
+
+### Reprogramar (envía el correo de reprogramación)
+POST {{baseUrl}}/api/turnos/{{turnoId}}/reprogramar
 Authorization: Bearer {{tokenCliente}}
 Content-Type: application/json
 
-{ "fecha": "2030-01-16", "hora": "10:00", "servicioIds": [1, 2, 5], "vehiculoId": 4 }
+{ "fecha": "{{diaTurno}}", "hora": "09:00" }
 
-### 400: turno sin servicios
-POST {{baseUrl}}/api/turnos
+### Cancelar (envía el correo de cancelación)
+POST {{baseUrl}}/api/turnos/{{turnoId}}/cancelar
 Authorization: Bearer {{tokenCliente}}
 Content-Type: application/json
 
-{ "fecha": "2030-01-16", "hora": "10:00", "servicioIds": [], "vehiculoId": 4 }
+{ "motivo": "No llego a esa hora" }
 
-### 400: turno sin vehículo
-POST {{baseUrl}}/api/turnos
-Authorization: Bearer {{tokenCliente}}
-Content-Type: application/json
-
-{ "fecha": "2030-01-16", "hora": "10:00", "servicioIds": [1] }
-
-### 400: hora fuera de los horarios de atención y fecha mal formada
-POST {{baseUrl}}/api/turnos
-Authorization: Bearer {{tokenCliente}}
-Content-Type: application/json
-
-{ "fecha": "15/01/2030", "hora": "10:15", "servicioIds": [2] }
-
-### 400: un cliente reservando con el auto de otra persona
-POST {{baseUrl}}/api/turnos
-Authorization: Bearer {{tokenCliente}}
-Content-Type: application/json
-
-{ "fecha": "2030-01-15", "hora": "11:00", "servicioIds": [2], "vehiculoId": 1 }
-
-### 400: el personal no indicó el cliente
-POST {{baseUrl}}/api/turnos
+### Asignar turno por teléfono (el empleado puede hacerlo igual que el administrador)
+# @name manual
+POST {{baseUrl}}/api/turnos/manual
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "fecha": "2030-01-15", "hora": "11:00", "servicioIds": [2], "vehiculoId": 1 }
+{ "clienteId": {{miClienteId}}, "vehiculoId": {{otroVehiculoId}}, "servicioIds": [2], "fecha": "{{diaTurno}}", "hora": "14:00", "canal": "TELEFONO" }
 
-### 400: cliente inexistente (el vehículo no es suyo)
-POST {{baseUrl}}/api/turnos
+### El empleado cancela el turno que asignó
+POST {{baseUrl}}/api/turnos/{{manual.response.body.id}}/cancelar
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "fecha": "2030-01-15", "hora": "11:30", "servicioIds": [2], "clienteId": 9999, "vehiculoId": 1 }
+{ "motivo": "El cliente avisó por teléfono" }
 
-### Cambiar estado desde la agenda (EMPLEADO)
-PATCH {{baseUrl}}/api/turnos/{{turnoId}}/estado
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "estado": "CONFIRMADO" }
-
-### 400: estado inválido
-PATCH {{baseUrl}}/api/turnos/{{turnoId}}/estado
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "estado": "TERMINADO" }
-
-### 403: un CLIENTE no cambia estados
-PATCH {{baseUrl}}/api/turnos/{{turnoId}}/estado
+### 403: un cliente no asigna turnos manuales
+POST {{baseUrl}}/api/turnos/manual
 Authorization: Bearer {{tokenCliente}}
 Content-Type: application/json
 
-{ "estado": "COMPLETADO" }
-
-### 403: un CLIENTE no cancela turnos ajenos (el 3 es de otro cliente en el seed)
-PATCH {{baseUrl}}/api/turnos/3/cancelar
-Authorization: Bearer {{tokenCliente}}
-
-### El CLIENTE cancela el suyo
-PATCH {{baseUrl}}/api/turnos/{{turnoId}}/cancelar
-Authorization: Bearer {{tokenCliente}}
-
-### Reprogramar (EMPLEADO)
-PUT {{baseUrl}}/api/turnos/{{turnoId}}
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "hora": "12:00", "estado": "PENDIENTE" }
+{ "clienteId": {{miClienteId}}, "vehiculoId": {{miVehiculoId}}, "servicioIds": [2], "fecha": "{{diaTurno}}", "hora": "14:00", "canal": "TELEFONO" }
 
 ### 404: turno inexistente
-PATCH {{baseUrl}}/api/turnos/9999/estado
+GET {{baseUrl}}/api/turnos/999999
+Authorization: Bearer {{tokenAdmin}}
+
+### Agenda semanal (personal)
+GET {{baseUrl}}/api/agenda/semana?desde={{hoy}}
+Authorization: Bearer {{tokenEmpleado}}
+
+### 403: el empleado no crea bloqueos
+POST {{baseUrl}}/api/agenda/bloqueos
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "estado": "CANCELADO" }
+{ "fechaDesde": "{{diaTurno}}", "fechaHasta": "{{diaTurno}}", "motivo": "MANTENIMIENTO" }
 
-### Borrar (EMPLEADO)
-DELETE {{baseUrl}}/api/turnos/{{turnoId}}
-Authorization: Bearer {{tokenEmpleado}}
+### Historial de correos (ADMIN)
+GET {{baseUrl}}/api/agenda/notificaciones
+Authorization: Bearer {{tokenAdmin}}
+
+### 401: tareas programadas sin la clave
+POST {{baseUrl}}/api/cron/tareas
 
 ### ================================================================
-### LAVADOS — autos que entran sin turno
+### MÓDULO 4 · SERVICIOS, PRECIOS E INSUMOS
 ### ================================================================
 
-### Lavados de hoy (EMPLEADO)
-GET {{baseUrl}}/api/lavados?fecha={{hoy}}
-Authorization: Bearer {{tokenEmpleado}}
+### Catálogo público (sin sesión)
+GET {{baseUrl}}/api/servicios/publicos
 
-### Registrar un ingreso (el empleado es quien está logueado; el precio sale del servicio)
-# @name lavadoNuevo
-POST {{baseUrl}}/api/lavados
+### 403: el empleado no edita el catálogo
+POST {{baseUrl}}/api/servicios
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "vehiculoId": 2, "servicioId": 2, "observaciones": "Llegó sin turno" }
+{ "nombre": "Pulido de ópticas", "tipo": "SERVICIO", "duracionMin": 30, "precio": 9000 }
+
+### 400: un combo con un solo servicio
+POST {{baseUrl}}/api/servicios
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Combo incompleto", "tipo": "COMBO", "duracionMin": 30, "precio": 9000, "incluye": [1] }
+
+### Grilla de precios (ADMIN)
+GET {{baseUrl}}/api/servicios/precios
+Authorization: Bearer {{tokenAdmin}}
+
+### Stock (personal)
+# @name insumos
+GET {{baseUrl}}/api/insumos?texto=filtro%20de%20aire
+Authorization: Bearer {{tokenEmpleado}}
 
 ###
-@lavadoId = {{lavadoNuevo.response.body.id}}
+@filtroId = {{insumos.response.body.0.id}}
 
-### 400: servicio que no es de lavadero
-POST {{baseUrl}}/api/lavados
+### Ingreso de mercadería (el empleado registra ingresos)
+POST {{baseUrl}}/api/insumos/{{filtroId}}/ingreso
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "vehiculoId": 2, "servicioId": 1 }
+{ "cantidad": 10, "fechaIngreso": "{{hoy}}", "proveedor": "Mann", "remito": "R-0001" }
 
-### 400: vehículo inexistente (regla en el service, no en Zod)
-POST {{baseUrl}}/api/lavados
+### 400: un filtro se cuenta por unidades, no admite 1,5
+POST {{baseUrl}}/api/insumos/{{filtroId}}/ingreso
 Authorization: Bearer {{tokenEmpleado}}
 Content-Type: application/json
 
-{ "vehiculoId": 9999, "servicioId": 2 }
+{ "cantidad": 1.5, "fechaIngreso": "{{hoy}}" }
 
-### 403: un CLIENTE no registra lavados
-POST {{baseUrl}}/api/lavados
+### 403: el empleado no hace ajustes de inventario
+POST {{baseUrl}}/api/insumos/{{filtroId}}/ajuste
+Authorization: Bearer {{tokenEmpleado}}
+Content-Type: application/json
+
+{ "nuevoStock": 5, "motivo": "INVENTARIO_FISICO" }
+
+### Historial de servicios del vehículo
+GET {{baseUrl}}/api/servicios-realizados/vehiculo/{{miVehiculoId}}
 Authorization: Bearer {{tokenCliente}}
-Content-Type: application/json
-
-{ "vehiculoId": 2, "servicioId": 2 }
-
-### 403: un EMPLEADO no anula lavados (toca la caja)
-DELETE {{baseUrl}}/api/lavados/{{lavadoId}}
-Authorization: Bearer {{tokenEmpleado}}
-
-### Anular (ADMIN)
-DELETE {{baseUrl}}/api/lavados/{{lavadoId}}
-Authorization: Bearer {{tokenAdmin}}
-
-### 404: lavado inexistente
-GET {{baseUrl}}/api/lavados/{{lavadoId}}
-Authorization: Bearer {{tokenEmpleado}}
 
 ### ================================================================
-### USUARIOS — alta de personal, solo ADMIN
+### MÓDULO 5 · REPORTES
 ### ================================================================
 
-### Listar (nunca devuelve passwordHash)
-GET {{baseUrl}}/api/usuarios
+### Panel del administrador
+GET {{baseUrl}}/api/reportes/panel
 Authorization: Bearer {{tokenAdmin}}
 
-### Alta de empleado
-# @name usuarioNuevo
-POST {{baseUrl}}/api/usuarios
+### Reporte de turnos en CSV
+GET {{baseUrl}}/api/reportes/turnos?desde={{hoy}}&hasta={{diaTurno}}&formato=csv
 Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
 
-{ "nombre": "Pepe Lavador", "email": "pepe@sanjose.test", "password": "Pepe123456", "rol": "EMPLEADO" }
-
-###
-@usuarioId = {{usuarioNuevo.response.body.id}}
-
-### 400: el personal no se crea con rol CLIENTE (los clientes se registran solos)
-POST {{baseUrl}}/api/usuarios
+### Ocupación del mes
+GET {{baseUrl}}/api/reportes/ocupacion?anio=2026&mes=12
 Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
 
-{ "nombre": "Pepe", "email": "otro@sanjose.test", "password": "Pepe123456", "rol": "CLIENTE" }
-
-### 409: email repetido
-POST {{baseUrl}}/api/usuarios
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "nombre": "Pepe Bis", "email": "pepe@sanjose.test", "password": "Pepe123456", "rol": "EMPLEADO" }
-
-### 403: un EMPLEADO no administra usuarios
-GET {{baseUrl}}/api/usuarios
+### 403: el empleado no ve reportes
+GET {{baseUrl}}/api/reportes/stock?desde={{hoy}}&hasta={{hoy}}
 Authorization: Bearer {{tokenEmpleado}}
 
-### 409: borrar un empleado con lavados registrados (el 2 del seed)
-DELETE {{baseUrl}}/api/usuarios/2
-Authorization: Bearer {{tokenAdmin}}
-
-### 400: el ADMIN no se puede borrar a sí mismo
-DELETE {{baseUrl}}/api/usuarios/1
-Authorization: Bearer {{tokenAdmin}}
-
-### Borrar el empleado creado
-DELETE {{baseUrl}}/api/usuarios/{{usuarioId}}
-Authorization: Bearer {{tokenAdmin}}
-
-### ================================================================
-### PANEL — métricas del día, solo ADMIN
-### ================================================================
-
-### Resumen del día: turnos, pendientes, autos atendidos, caja y service atrasado
-GET {{baseUrl}}/api/panel/resumen
-Authorization: Bearer {{tokenAdmin}}
-
-### 403: un EMPLEADO no ve la caja
-GET {{baseUrl}}/api/panel/resumen
-Authorization: Bearer {{tokenEmpleado}}
-
-### ================================================================
-### INSUMOS — stock con descuento automático (consulta el personal, administra el ADMIN)
-### ================================================================
-
-### Stock con alerta "bajo" cuando llega al mínimo
-GET {{baseUrl}}/api/insumos
-Authorization: Bearer {{tokenEmpleado}}
-
-### Alta con carga inicial
-# @name insumoNuevo
-POST {{baseUrl}}/api/insumos
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "nombre": "Líquido refrigerante", "unidad": "litros", "stock": 10, "stockMinimo": 3 }
-
-###
-@insumoId = {{insumoNuevo.response.body.id}}
-
-### Carga de stock (compra al proveedor)
-POST {{baseUrl}}/api/insumos/{{insumoId}}/movimientos
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "cantidad": 5, "motivo": "Compra al proveedor" }
-
-### 400: un ajuste que dejaría el stock negativo
-POST {{baseUrl}}/api/insumos/{{insumoId}}/movimientos
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "cantidad": -1000, "motivo": "Ajuste de inventario" }
-
-### Historial de movimientos del insumo
-GET {{baseUrl}}/api/insumos/{{insumoId}}
-Authorization: Bearer {{tokenEmpleado}}
-
-### Receta: qué consume la Alineación (se descuenta sola al completar el turno)
-PUT {{baseUrl}}/api/servicios/3/insumos
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "insumos": [{ "insumoId": {{insumoId}}, "cantidad": 0.5 }] }
-
-### 403: un EMPLEADO no carga stock
-POST {{baseUrl}}/api/insumos/{{insumoId}}/movimientos
-Authorization: Bearer {{tokenEmpleado}}
-Content-Type: application/json
-
-{ "cantidad": 5, "motivo": "Compra" }
-
-### 409: nombre de insumo repetido
-POST {{baseUrl}}/api/insumos
-Authorization: Bearer {{tokenAdmin}}
-Content-Type: application/json
-
-{ "nombre": "Líquido refrigerante", "unidad": "litros", "stock": 1, "stockMinimo": 1 }
-
-### Borrar (sale también de las recetas)
-DELETE {{baseUrl}}/api/insumos/{{insumoId}}
-Authorization: Bearer {{tokenAdmin}}
-
-### ================================================================
-### RECORDATORIOS POR E-MAIL (sin SMTP configurado quedan SIMULADOS)
-### ================================================================
-
-### Recordatorio de un turno puntual (el 6 del seed es de mañana)
-POST {{baseUrl}}/api/turnos/6/recordatorio
-Authorization: Bearer {{tokenEmpleado}}
-
-### Disparar a mano los recordatorios de mañana (el servidor lo hace solo cada hora)
-POST {{baseUrl}}/api/correos/recordatorios
-Authorization: Bearer {{tokenEmpleado}}
-
-### Historial de envíos (ADMIN)
-GET {{baseUrl}}/api/correos
-Authorization: Bearer {{tokenAdmin}}
-
-### 403: un EMPLEADO no ve el historial de correos
-GET {{baseUrl}}/api/correos
-Authorization: Bearer {{tokenEmpleado}}
-
-### Buscar cliente por DNI (con o sin puntos)
-GET {{baseUrl}}/api/clientes?q=28.456
-Authorization: Bearer {{tokenEmpleado}}
+### Resumen del cliente
+GET {{baseUrl}}/api/reportes/panel-cliente
+Authorization: Bearer {{tokenCliente}}

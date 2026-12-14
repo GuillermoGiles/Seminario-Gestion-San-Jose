@@ -8,6 +8,7 @@ import { NoEncontrada, SinPermiso } from './pages/Errores';
 import { Login } from './pages/auth/Login';
 import { Registro } from './pages/auth/Registro';
 import { Recuperar } from './pages/auth/Recuperar';
+import { Restablecer } from './pages/auth/Restablecer';
 import { CambiarPassword } from './pages/auth/CambiarPassword';
 import { Usuarios } from './pages/admin/Usuarios';
 // M2 Clientes y vehículos
@@ -52,6 +53,7 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/registro" element={<Registro />} />
           <Route path="/recuperar" element={<Recuperar />} />
+          <Route path="/restablecer" element={<Restablecer />} />
           <Route path="/sin-permiso" element={<SinPermiso />} />
 
           {/* Cualquier usuario autenticado */}
@@ -74,8 +76,12 @@ function App() {
 
           {/* Cliente y Administrador */}
           <Route element={<PrivateRoute rol={['CLIENTE', 'ADMIN']} />}>
-            <Route path="/vehiculos/nuevo" element={<VehiculoForm />} />
             <Route path="/vehiculos/:id/editar" element={<VehiculoForm />} />
+          </Route>
+
+          {/* Todos los roles: alta de vehículo y reprogramación (el personal, a pedido del cliente) */}
+          <Route element={<PrivateRoute rol={['CLIENTE', 'EMPLEADO', 'ADMIN']} />}>
+            <Route path="/vehiculos/nuevo" element={<VehiculoForm />} />
             <Route path="/turnos/:id/reprogramar" element={<Reprogramar />} />
           </Route>
 
@@ -88,13 +94,14 @@ function App() {
             <Route path="/vehiculos" element={<Vehiculos />} />
             <Route path="/servicios-realizados/nuevo" element={<RegistrarServicio />} />
             <Route path="/stock" element={<Stock />} />
+            {/* CU-AGE-07: el empleado también agenda turnos telefónicos o presenciales */}
+            <Route path="/turnos/asignar" element={<NuevoTurno modo="admin" />} />
+            <Route path="/clientes/nuevo" element={<ClienteForm />} />
           </Route>
 
           {/* Administrador */}
           <Route element={<PrivateRoute rol="ADMIN" />}>
             <Route path="/panel" element={<Panel />} />
-            <Route path="/turnos/asignar" element={<NuevoTurno modo="admin" />} />
-            <Route path="/clientes/nuevo" element={<ClienteForm />} />
             <Route path="/clientes/:id/editar" element={<ClienteForm />} />
             <Route path="/catalogo" element={<Catalogo />} />
             <Route path="/catalogo/nuevo" element={<ServicioForm />} />

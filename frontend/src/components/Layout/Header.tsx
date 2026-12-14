@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { FiLogOut } from 'react-icons/fi';
 import { useAuth } from '../../hooks/useAuth';
 import { Marca } from './Marca';
+import { BotonTema } from '../BotonTema';
 import { iniciales } from '../../utils/formato';
 
 /** Barra superior de invitados y clientes. */
@@ -19,7 +20,10 @@ export function BarraSuperior() {
     <Navbar expand="lg" className="navbar-sgi no-imprimir" collapseOnSelect>
       <Container>
         <Marca a={esCliente ? '/mi-cuenta' : '/'} />
-        <Navbar.Toggle aria-controls="nav-principal" />
+        <div className="d-flex align-items-center gap-2 ms-auto ms-lg-0 order-lg-last ps-lg-3">
+          <BotonTema />
+          <Navbar.Toggle aria-controls="nav-principal" />
+        </div>
         <Navbar.Collapse id="nav-principal" className="justify-content-end">
           <Nav className="align-items-lg-center gap-1">
             {esCliente ? (

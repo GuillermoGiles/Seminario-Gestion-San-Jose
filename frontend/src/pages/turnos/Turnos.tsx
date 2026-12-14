@@ -10,7 +10,7 @@ import { useFetch } from '../../hooks/useFetch';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useAuth } from '../../hooks/useAuth';
 import { apiFetch } from '../../services/api';
-import { apellidoNombre, fecha, hoyAR, mensajeDeError, pesos, sumarDias, TEXTO_ESTADO } from '../../utils/formato';
+import { apellidoNombre, fecha, hoyAR, mensajeDeError, nombresServicios, pesos, sumarDias, TEXTO_ESTADO } from '../../utils/formato';
 import type { EstadoTurno, Turno } from '../../types';
 import { ModalCancelar } from './AccionesTurno';
 
@@ -22,7 +22,8 @@ import { ModalCancelar } from './AccionesTurno';
 export function Turnos() {
   const { tieneRol } = useAuth();
   const esCliente = tieneRol('CLIENTE');
-  const esAdmin = tieneRol('ADMIN');
+  // El personal (Administrador y Empleado) asigna, cancela y reprograma turnos
+  const esAdmin = tieneRol('ADMIN', 'EMPLEADO');
   const navigate = useNavigate();
   const { state } = useLocation();
   const [aviso, setAviso] = useState<string | null>((state as { aviso?: string } | null)?.aviso ?? null);
@@ -120,7 +121,7 @@ export function Turnos() {
               { titulo: 'Hora', celda: (x) => x.hora },
               ...(esCliente ? [] : [{ titulo: 'Cliente', celda: (x: Turno) => apellidoNombre(x.cliente), orden: (x: Turno) => `${x.cliente.apellido} ${x.cliente.nombre}` }]),
               { titulo: 'Vehículo', celda: (x) => <Patente patente={x.vehiculo.patente} /> },
-              { titulo: 'Servicio', celda: (x) => x.servicio.nombre, orden: (x) => x.servicio.nombre },
+              { titulo: 'Servicios', celda: (x) => nombresServicios(x.servicios), orden: (x) => nombresServicios(x.servicios) },
               { titulo: 'Precio', celda: (x) => pesos(x.precio), ocultarMovil: true },
               { titulo: 'Estado', celda: (x) => <EstadoTurnoBadge estado={x.estado} />, orden: (x) => x.estado },
               {

@@ -3,7 +3,7 @@ import { Alert, Form, Modal } from 'react-bootstrap';
 import { Campo } from '../../components/Campo';
 import { BotonCarga } from '../../components/Ui';
 import { apiFetch } from '../../services/api';
-import { fecha, mensajeDeError } from '../../utils/formato';
+import { fecha, mensajeDeError, nombresServicios } from '../../utils/formato';
 import type { Turno } from '../../types';
 
 /** CU-AGE-03 Cancelar Turno: pide el motivo y confirma. */
@@ -34,7 +34,7 @@ export function ModalCancelar({ turno, onCerrar, onHecho }: { turno: Turno; onCe
       <Modal.Body>
         {error && <Alert variant="danger">{error}</Alert>}
         <p>
-          {turno.servicio.nombre} · {turno.vehiculo.patente} · {fecha(turno.fecha)} {turno.hora} hs.
+          {nombresServicios(turno.servicios)} · {turno.vehiculo.patente} · {fecha(turno.fecha)} {turno.hora} hs.
           <br />
           <span className="text-muted small">La franja queda libre y se envía el aviso de cancelación por correo.</span>
         </p>

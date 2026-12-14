@@ -192,17 +192,36 @@ async function main() {
       const v = vehiculos[n % vehiculos.length];
       const [nombre, sid] = lista[n % lista.length];
       const s = await prisma.servicio.findUniqueOrThrow({ where: { id: sid }, include: { incluye: true } });
-      const hora = horas[(n + k * 2) % horas.length];
       const pasado = d < 0;
       const cancelado = pasado && n % 9 === 0;
+      const cierre = diaSemana(fecha) === 6 ? 12 * 60 : 17 * 60;
+      const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+      // Si el servicio no termina antes del cierre, se adelanta el horario
+      let i = (n + k * 2) % horas.length;
+      while (i > 0 && minutos(horas[i]) + s.duracionMin > cierre) i--;
+      const hora = horas[i];
+      // Algunos turnos futuros llevan además un lavado (un turno admite varios servicios)
+      const lavado = servicioId.get("Lavado básico")!;
+      const [hh, mm] = hora.split(":").map(Number);
+      const entra = hh * 60 + mm + s.duracionMin + 30 <= cierre; // el lavado dura 30 min
+      const extra = d > 0 && n % 4 === 0 && entra && sid !== lavado && !s.incluye.some((x) => x.servicioId === lavado)
+        ? await prisma.servicio.findUniqueOrThrow({ where: { id: lavado } })
+        : null;
+      const items = [
+        { servicioId: sid, precio: await precioEn(sid, fecha), duracionMin: s.duracionMin, orden: 0 },
+        ...(extra ? [{ servicioId: extra.id, precio: await precioEn(extra.id, fecha), duracionMin: extra.duracionMin, orden: 1 }] : []),
+      ];
       const turno = await prisma.turno.create({
         data: {
-          fecha, hora, duracionMin: s.duracionMin, precio: await precioEn(sid, fecha),
+          fecha, hora,
+          duracionMin: items.reduce((acc, i) => acc + i.duracionMin, 0),
+          precio: items.reduce((acc, i) => acc + Number(i.precio), 0),
           estado: cancelado ? "CANCELADO" : pasado ? "REALIZADO" : d === 0 && k === 0 ? "EN_CURSO" : "CONFIRMADO",
           canal: n % 3 === 0 ? "TELEFONO" : "WEB",
           motivoCancelacion: cancelado ? "El cliente no puede asistir" : null,
           fechaCancelacion: cancelado ? new Date(`${fecha}T07:30:00-03:00`) : null,
-          clienteId: v.clienteId, vehiculoId: v.id, servicioId: sid,
+          clienteId: v.clienteId, vehiculoId: v.id,
+          servicios: { create: items },
         },
       });
       if (!pasado || cancelado) continue;

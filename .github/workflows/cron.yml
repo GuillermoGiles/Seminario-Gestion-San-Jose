@@ -1,4 +1,4 @@
-# Tareas programadas del sistema (recordatorios 24 h antes del turno y reintentos de correos).
+# Tareas programadas del sistema (recordatorios 48 h antes del turno y reintentos de correos).
 # El plan gratuito de Vercel solo permite cron diario, así que se disparan desde GitHub Actions
 # cada 5 minutos llamando al endpoint protegido /api/cron/tareas.
 #

@@ -1,0 +1,46 @@
+# Aplica las migraciones de Prisma a la base de Supabase.
+# Corre sola cuando llega a main una migración nueva, y también a mano (Actions → Migrar base → Run workflow).
+#
+# Secret del repositorio (Settings → Secrets and variables → Actions):
+#   DIRECT_URL  conexión "Session pooler" de Supabase (puerto 5432), con la contraseña de la base.
+#               No usar la del Transaction pooler (6543): las migraciones se quedan colgadas.
+name: Migrar base
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/prisma/migrations/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: migraciones
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+      DATABASE_URL: ${{ secrets.DIRECT_URL }}
+    steps:
+      - name: Verificar el secret
+        run: |
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::error::Falta el secret DIRECT_URL (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Migraciones pendientes
+        run: npx prisma migrate status || true
+      - name: Aplicar migraciones
+        run: npx prisma migrate deploy

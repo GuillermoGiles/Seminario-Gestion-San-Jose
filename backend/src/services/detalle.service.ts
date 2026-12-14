@@ -6,6 +6,8 @@ import type { DetalleServicioInput } from "../validations/servicio.validation";
 import { verificarAlcance, type Actor } from "./alcance.service";
 import { estadoInsumo } from "./insumo.service";
 import { precioVigente } from "./precio.service";
+import { serviciosDelTurno } from "../utils/turnoServicios";
+import { exigirCantidadValida } from "../utils/unidades";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CU-SER-01 Registrar Servicio Realizado (incluye CU-SER-05 Descontar Insumos del Stock)
@@ -33,7 +35,7 @@ export async function preparar(vehiculoId: number) {
   if (!v) throw new AppError(404, "Vehículo no registrado");
   const turnos = await prisma.turno.findMany({
     where: { vehiculoId, fecha: hoyAR(), estado: { in: ["CONFIRMADO", "EN_CURSO"] }, detalle: null },
-    include: { servicio: { select: { id: true, nombre: true } } },
+    include: { servicios: serviciosDelTurno },
     orderBy: { hora: "asc" },
   });
   return { vehiculo: v, turnos };
@@ -92,7 +94,7 @@ export async function registrar(datos: DetalleServicioInput, actor: Actor) {
 
   // Turno asociado (opcional): del vehículo, confirmado o en curso y sin servicio registrado
   const turno = datos.turnoId
-    ? await prisma.turno.findUnique({ where: { id: datos.turnoId }, include: { detalle: { select: { id: true } } } })
+    ? await prisma.turno.findUnique({ where: { id: datos.turnoId }, include: { detalle: { select: { id: true } }, servicios: true } })
     : null;
   if (datos.turnoId) {
     if (!turno || turno.vehiculoId !== vehiculo.id) throw new AppError(400, "El turno no corresponde al vehículo", { campo: "turnoId" });
@@ -112,6 +114,10 @@ export async function registrar(datos: DetalleServicioInput, actor: Actor) {
   if (servicios.length !== datos.servicioIds.length) throw new AppError(400, "Algún servicio no existe", { campo: "servicioIds" });
   const insumos = await prisma.insumo.findMany({ where: { id: { in: datos.insumos.map((i) => i.insumoId) } } });
   if (insumos.length !== datos.insumos.length) throw new AppError(400, "Algún insumo no existe", { campo: "insumos" });
+  for (const item of datos.insumos) {
+    const i = insumos.find((x) => x.id === item.insumoId)!;
+    exigirCantidadValida(i.unidad, item.cantidad, "insumos", "La cantidad", i.nombre);
+  }
 
   // Advertencias que el Actor puede confirmar (A1 stock insuficiente, A3 km menor)
   const advertencias: { codigo: string; mensaje: string }[] = [];
@@ -134,7 +140,8 @@ export async function registrar(datos: DetalleServicioInput, actor: Actor) {
   // Precio de cada servicio: el pactado en el turno (RN-04) o el vigente a la fecha
   const items: { servicioId: number; precio: number }[] = [];
   for (const s of servicios) {
-    const precio = turno && turno.servicioId === s.id ? num(turno.precio) : ((await precioVigente(s.id, datos.fechaRealizacion)) ?? 0);
+    const pactado = turno?.servicios.find((x) => x.servicioId === s.id);
+    const precio = pactado ? num(pactado.precio) : ((await precioVigente(s.id, datos.fechaRealizacion)) ?? 0);
     items.push({ servicioId: s.id, precio });
   }
   const total = redondear(items.reduce((acc, i) => acc + i.precio, 0));

@@ -8,7 +8,7 @@ import { Cargando } from '../../components/Estado';
 import { BotonCarga, ModalConfirmacion } from '../../components/Ui';
 import { useFetch } from '../../hooks/useFetch';
 import { apiFetch } from '../../services/api';
-import { datosDeError, mensajeDeError, TEXTO_UNIDAD } from '../../utils/formato';
+import { datosDeError, esEntera, mensajeDeError, pasoCantidad, TEXTO_UNIDAD } from '../../utils/formato';
 import type { Insumo, Servicio, TipoServicio } from '../../types';
 
 type Item = { insumoId: number | ''; cantidad: string };
@@ -61,6 +61,8 @@ export function ServicioForm() {
     if (tipo === 'COMBO' && incluye.length < 2) e.incluye = 'Un combo debe incluir al menos 2 servicios';
     const usados = items.filter((i) => i.insumoId !== '');
     if (usados.some((i) => !(Number(i.cantidad) > 0))) e.insumos = 'La cantidad de cada insumo debe ser mayor a 0';
+    const fraccionado = usados.map((i) => (insumos.data ?? []).find((x) => x.id === i.insumoId)).find((x, k) => x && esEntera(x.unidad) && !Number.isInteger(Number(usados[k].cantidad)));
+    if (fraccionado) e.insumos = `${fraccionado.nombre} se cuenta por unidades: la cantidad debe ser un número entero`;
     if (new Set(usados.map((i) => i.insumoId)).size !== usados.length) e.insumos = 'Hay insumos repetidos';
     setErrores(e);
     if (Object.keys(e).length) return;
@@ -157,7 +159,7 @@ export function ServicioForm() {
               </Col>
               <Col xs={9} md={4}>
                 <InputGroup>
-                  <Form.Control type="number" min={0} step="0.01" aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))} />
+                  <Form.Control type="number" min={0} step={ins ? pasoCantidad(ins.unidad) : '0.01'} aria-label="Cantidad" value={it.cantidad} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))} />
                   {ins && <InputGroup.Text>{TEXTO_UNIDAD[ins.unidad]}</InputGroup.Text>}
                 </InputGroup>
               </Col>

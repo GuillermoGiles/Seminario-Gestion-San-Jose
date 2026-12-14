@@ -2,9 +2,11 @@ import type { Prisma, Turno } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { AppError } from "../errors/AppError";
 import { horasHasta, hoyAR, yaPaso } from "../utils/fechas";
+import { serviciosDelTurno } from "../utils/turnoServicios";
+import { RECORDATORIO_HORAS, RECORDATORIO_MARGEN_HORAS } from "../config/negocio";
 import type { ReservaInput, TurnoFiltro, TurnoManualInput } from "../validations/turno.validation";
 import { clienteDelActor, esCliente, SIN_PERMISO, verificarAlcance, type Actor } from "./alcance.service";
-import { validarFranja } from "./agenda.service";
+import { serviciosElegidos, validarFranja } from "./agenda.service";
 import * as configuracion from "./configuracion.service";
 import { comprobante, notificarTurno } from "./notificacion.service";
 import { precioVigente } from "./precio.service";
@@ -17,13 +19,13 @@ import { precioVigente } from "./precio.service";
 const turnoInclude = {
   cliente: { select: { id: true, nombre: true, apellido: true, dni: true, telefono: true, email: true } },
   vehiculo: { select: { id: true, patente: true, marca: true, modelo: true } },
-  servicio: { select: { id: true, nombre: true, duracionMin: true } },
+  servicios: serviciosDelTurno,
   detalle: { select: { id: true } },
 } satisfies Prisma.TurnoInclude;
 
 /**
  * RN-02: el Cliente cancela o reprograma con al menos N horas de anticipación
- * (parametrizable). El Administrador no tiene restricción.
+ * (parametrizable). El personal (Administrador o Empleado) no tiene restricción.
  * Un turno "a reprogramar" lo generó el local (bloqueo de agenda): no aplica RN-02.
  */
 function acciones(t: Pick<Turno, "estado" | "fecha" | "hora">, actor: Actor, anticipacionHoras: number) {
@@ -81,8 +83,16 @@ export async function findById(id: number, actor: Actor) {
 /** Comprobante del turno (A1 de CU-AGE-05: siempre disponible en el panel del cliente). */
 export async function comprobanteDe(id: number, actor: Actor) {
   await obtenerConAlcance(id, actor);
-  const t = await prisma.turno.findUniqueOrThrow({ where: { id }, include: { cliente: true, vehiculo: true, servicio: true } });
+  const t = await prisma.turno.findUniqueOrThrow({ where: { id }, include: { cliente: true, vehiculo: true, servicios: serviciosDelTurno } });
   return comprobante(t);
+}
+
+/**
+ * ¿El turno ya está dentro de la ventana del recordatorio de 48 h? Entonces no se manda:
+ * el cliente acaba de recibir el correo de confirmación o reprogramación.
+ */
+function dentroDelRecordatorio(fecha: string, hora: string) {
+  return horasHasta(fecha, hora) <= RECORDATORIO_HORAS + RECORDATORIO_MARGEN_HORAS;
 }
 
 /** Alta común a CU-AGE-02 y CU-AGE-07. */
@@ -92,24 +102,30 @@ async function registrar(datos: ReservaInput & { clienteId: number; canal: "WEB"
     throw new AppError(400, "El vehículo no pertenece al cliente", { campo: "vehiculoId" });
   }
   if (!vehiculo.activo) throw new AppError(400, "El vehículo está inactivo y no admite nuevas reservas", { campo: "vehiculoId" });
-  const servicio = await prisma.servicio.findUnique({ where: { id: datos.servicioId } });
-  if (!servicio || !servicio.activo) throw new AppError(400, "El servicio no está disponible", { campo: "servicioId" });
-  const precio = await precioVigente(servicio.id);
-  if (precio === null) throw new AppError(400, "El servicio todavía no tiene un precio vigente", { campo: "servicioId" });
+  const { servicios, duracionMin } = await serviciosElegidos(datos.servicioIds);
+  const items: { servicioId: number; precio: number; duracionMin: number; orden: number }[] = [];
+  for (const [orden, s] of servicios.entries()) {
+    const precio = await precioVigente(s.id);
+    if (precio === null) throw new AppError(400, `"${s.nombre}" todavía no tiene un precio vigente`, { campo: "servicioIds" });
+    items.push({ servicioId: s.id, precio, duracionMin: s.duracionMin, orden });
+  }
+  const precio = Math.round(items.reduce((acc, i) => acc + i.precio, 0) * 100) / 100;
 
   const turno = await prisma.$transaction(async (tx) => {
-    await validarFranja(tx, { fecha: datos.fecha, hora: datos.hora, duracionMin: servicio.duracionMin, vehiculoId: vehiculo.id });
+    await validarFranja(tx, { fecha: datos.fecha, hora: datos.hora, duracionMin, vehiculoId: vehiculo.id });
     return tx.turno.create({
       data: {
         fecha: datos.fecha,
         hora: datos.hora,
-        duracionMin: servicio.duracionMin,
-        precio, // RN-04 precio pactado
+        duracionMin,
+        precio, // RN-04 precio pactado (suma de los servicios)
         canal: datos.canal,
         observaciones: datos.observaciones ?? null,
         clienteId: datos.clienteId,
         vehiculoId: vehiculo.id,
-        servicioId: servicio.id,
+        servicios: { create: items },
+        // Reservado con menos anticipación que el recordatorio: ya recibe la confirmación
+        recordatorioEnviado: dentroDelRecordatorio(datos.fecha, datos.hora),
       },
     });
   });
@@ -126,7 +142,7 @@ export async function reservar(datos: ReservaInput, actor: Actor) {
   return registrar({ ...datos, clienteId, canal: "WEB" });
 }
 
-/** CU-AGE-07 Asignar Turno Manualmente (Administrador). */
+/** CU-AGE-07 Asignar Turno Manualmente (Administrador o Empleado). */
 export async function asignarManual(datos: TurnoManualInput) {
   return registrar(datos);
 }
@@ -168,7 +184,13 @@ export async function reprogramar(id: number, datos: { fecha: string; hora: stri
     await validarFranja(tx, { ...datos, duracionMin: t.duracionMin, vehiculoId: t.vehiculoId, excluirTurnoId: id }); // A1
     await tx.turno.update({
       where: { id },
-      data: { fecha: datos.fecha, hora: datos.hora, estado: "CONFIRMADO", reprogramado: true, recordatorioEnviado: false },
+      data: {
+        fecha: datos.fecha,
+        hora: datos.hora,
+        estado: "CONFIRMADO",
+        reprogramado: true,
+        recordatorioEnviado: dentroDelRecordatorio(datos.fecha, datos.hora),
+      },
     });
   });
   await notificarTurno(id, "REPROGRAMADO");

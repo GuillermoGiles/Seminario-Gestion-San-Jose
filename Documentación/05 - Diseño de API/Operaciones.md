@@ -2,139 +2,170 @@
 
 ## Operaciones por pantalla
 
-| Pantalla | Operación | Entidad |
-| :--- | :--- | :--- |
-| **Inicio** | Ver servicios destacados | `Servicio` |
-| **Catálogo de Servicios** | Listar; editar y borrar (ADMIN) | `Servicio` |
-| **Alta / Edición de Servicio** | Crear / modificar un servicio | `Servicio` |
-| **Registro** | Crear cuenta de cliente (con su ficha) | `Usuario`, `Cliente` |
-| **Login** | Iniciar sesión / quién soy | `Usuario` |
-| **Mi cuenta (cliente)** | Ver mis datos, autos con próximo service y turnos; editar teléfono; agregar auto; cancelar turno | `Cliente`, `Vehiculo`, `Turno` |
-| **Reservar turno** | Ver horarios libres del día y reservar | `Turno` |
-| **Agenda del día** | Listar turnos por fecha, cambiar estado, reprogramar, enviar recordatorio; ver lavados del día | `Turno`, `Lavado`, `Correo` |
-| **Directorio de Clientes** | Listar y buscar por nombre, DNI, teléfono o patente; editar; borrar (ADMIN) | `Cliente` |
-| **Alta de Cliente** | Crear cliente con su primer vehículo | `Cliente`, `Vehiculo` |
-| **Ficha de Cliente** | Ver vehículos y turnos de un cliente | `Cliente` |
-| **Directorio de Vehículos** | Listar y buscar con estado del service; borrar (ADMIN) | `Vehiculo` |
-| **Historial de Vehículo** | Ver turnos y lavados; registrar service | `Vehiculo` |
-| **Alta de Vehículo** | Crear un vehículo para un cliente | `Vehiculo` |
-| **Ingreso al lavadero** | Registrar un lavado sin turno | `Lavado` |
-| **Insumos** | Ver stock y alertas; cargar, ajustar, crear (ADMIN); historial de movimientos | `Insumo`, `MovimientoStock` |
-| **Alta / Edición de Servicio** (receta) | Definir qué insumos consume el servicio (ADMIN) | `ServicioInsumo` |
-| **Correos** | Historial de recordatorios y envío de los de mañana (ADMIN) | `Correo` |
-| **Usuarios** | Listar personal, dar de alta, borrar (ADMIN) | `Usuario` |
-| **Panel** | Resumen del día: turnos, caja, service atrasado (ADMIN) | todas |
+| Pantalla | Operación | Caso de uso | Entidades |
+| :--- | :--- | :--- | :--- |
+| **Inicio** | Ver servicios activos con su precio | — | `Servicio`, `PrecioServicio` |
+| **Registro** | Crear cuenta de cliente con su ficha | CU-AUT-01 | `Usuario`, `Cliente` |
+| **Login / Salir** | Iniciar y cerrar sesión, bloqueo por intentos | CU-AUT-02 / 03 | `Usuario` |
+| **Recuperar / Restablecer** | Pedir el enlace por correo y elegir la nueva contraseña | CU-AUT-04 | `CodigoRecuperacion` (enlace), `Notificacion` |
+| **Usuarios** | Alta, edición, activar/desactivar personal (ADMIN) | CU-AUT-05 | `Usuario` |
+| **Configuración** | Datos del local, horarios, capacidad, intervalo y anticipaciones (ADMIN) | CU-AUT-06 | `Configuracion`, `HorarioAtencion` |
+| **Clientes / Ficha de cliente** | Listar, buscar, alta, edición, vehículos y turnos del cliente | CU-CLI-01 | `Cliente` |
+| **Vehículos / Ficha técnica** | Alta, edición, búsqueda por patente, baja lógica, próximo service | CU-CLI-02 a 06 | `Vehiculo` |
+| **Reservar turno (cliente)** | Elegir vehículo (o agregarlo), uno o más servicios, día y franja | CU-AGE-01 / 02 | `Turno`, `TurnoServicio` |
+| **Asignar turno (personal)** | Igual que la reserva, eligiendo cliente y canal | CU-AGE-07 | `Turno`, `TurnoServicio` |
+| **Mis turnos / Turnos / Detalle** | Ver, cancelar, reprogramar, comprobante | CU-AGE-03 / 04 | `Turno` |
+| **Agenda** | Vista semanal, turnos del día, iniciar turno, bloqueos (ADMIN) | CU-AGE-06 | `Turno`, `Bloqueo` |
+| **Notificaciones** | Historial de correos enviados (ADMIN) | CU-AGE-05 / CU-REP-05 | `Notificacion` |
+| **Registrar servicio** | Servicios hechos, insumos usados, km; descuenta stock y calcula el próximo service | CU-SER-01 | `DetalleServicio`, `DetalleServicioItem`, `DetalleInsumo`, `MovimientoStock`, `Vehiculo` |
+| **Historial del vehículo** | Servicios realizados con filtros | CU-SER-02 | `DetalleServicio` |
+| **Catálogo** | Servicios y combos, receta de insumos (ADMIN) | CU-SER-03 | `Servicio`, `ComboServicio`, `ServicioInsumo` |
+| **Precios** | Precio individual o ajuste porcentual con vigencia (ADMIN) | CU-SER-04 | `PrecioServicio` |
+| **Stock** | Ver insumos y alertas; ingresos (personal); alta y ajustes (ADMIN) | CU-SER-05 a 07 | `Insumo`, `MovimientoStock` |
+| **Reportes** | Turnos y servicios (CSV/PDF), ocupación, stock (ADMIN) | CU-REP-01 a 03 | todas |
+| **Panel** | Resumen del día (ADMIN) o del cliente | CU-REP-04 | todas |
 
 ---
 
 ## Endpoints
 
-Errores comunes a todos: `400` datos inválidos (Zod, body/params/query), `401` sin token o
-token inválido/vencido, `403` rol sin permiso, `404` no existe, `409` conflicto (dato único
-repetido, registro relacionado o regla de negocio). Los permisos por rol están en
-[Matriz_Permisos.md](./Matriz_Permisos.md) y todos los casos se pueden probar con `backend/api.http`.
+Errores comunes: `400` datos inválidos (Zod) o regla de negocio, `401` sin sesión, `403` rol sin permiso o registro ajeno,
+`404` no existe, `409` conflicto (dato repetido, horario ocupado o confirmación requerida).
+Siempre en JSON: `{ error }`; los de validación agregan `detalles: [{ campo, mensaje }]`.
+Los permisos están en [Matriz_Permisos.md](./Matriz_Permisos.md) y los ejemplos en `backend/api.http`.
+
+Varias operaciones que afectan otros registros responden `409` con un resumen y aceptan `confirmar: true` para seguir
+(por ejemplo, un bloqueo de agenda o un cambio de horarios que deja turnos fuera).
 
 ### Auth (`/api/auth`)
 
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| POST | `/registro` | Crea cuenta `CLIENTE` + ficha de cliente (ignora `rol`) | `{nombre, email, telefono, dni?, password}` | 201 | 400, 409 |
-| POST | `/login` | Devuelve token y usuario | `{email, password}` | 200 | 400, 401 |
-| GET | `/yo` | Usuario del token (rehidratación) | — | 200 | 401 |
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| POST | `/registro` | Crea la cuenta CLIENTE y su ficha; devuelve el token | `{nombre, apellido, dni, email, telefono, password, confirmarPassword}` |
+| POST | `/login` | Devuelve token y usuario. 5 intentos fallidos bloquean 15 min | `{email, password}` |
+| POST | `/logout` | Cierra la sesión (invalida el token) | — |
+| POST | `/renovar` | Renueva el token mientras hay actividad (RN-07) | — |
+| GET | `/yo` | Usuario del token | — |
+| POST | `/cambiar-password` | Cambia la contraseña propia | `{actual, password, confirmarPassword}` |
+| POST | `/recuperar/solicitar` | Envía por correo un enlace `…/restablecer?token=…` (30 min, un solo uso). Respuesta genérica | `{email}` |
+| POST | `/recuperar/validar` | Indica si el enlace sigue vigente: `{valido, email}` | `{token}` |
+| POST | `/recuperar/restablecer` | Guarda la nueva contraseña y cierra las sesiones abiertas. Enlace usado o vencido → 400 `ENLACE_INVALIDO` | `{token, password, confirmarPassword}` |
 
-### Servicios (`/api/servicios`)
+### Usuarios (`/api/usuarios`) — ADMIN
 
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| GET | `/` | Catálogo (`?tipo=lavadero\|lubricentro`) | — | 200 | — |
-| GET | `/:id` | Detalle | — | 200 | 400, 404 |
-| POST | `/` | Crear | `{nombre, precio, desc, tipo}` | 201 | 400 |
-| PUT | `/:id` | Editar (parcial) | campos a cambiar | 200 | 400, 404 |
-| DELETE | `/:id` | Borrar | — | 204 | 404, 409 si tiene turnos/lavados |
-| PUT | `/:id/insumos` | Reemplazar la receta | `{insumos: [{insumoId, cantidad}]}` | 200 | 400 (insumo repetido, cantidad ≤ 0), 404 |
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| GET | `/` | Listar (`?texto=&rol=&estado=activo\|inactivo`) | — |
+| GET | `/:id` | Detalle | — |
+| POST | `/` | Alta (el legajo es obligatorio para EMPLEADO) | `{nombre, apellido, email, rol, legajo?, password}` |
+| PUT | `/:id` | Editar | `{nombre, apellido, rol, legajo?}` |
+| PATCH | `/:id/estado` | Activar / desactivar | `{activo}` |
+| DELETE | `/:id` | Borrar (si no tiene registros asociados) | — |
 
 ### Clientes (`/api/clientes`)
 
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| GET | `/` | Listar (`?q=` nombre, DNI, teléfono o patente) | — | 200 | 400 |
-| GET | `/:id` | Ficha con vehículos (y próximo service) y turnos | — | 200 | 400, 404 |
-| POST | `/` | Crear, opcionalmente con su primer vehículo | `{nombre, telefono, email?, dni?, vehiculo?: {patente, marca, modelo, anio?, km?}}` | 201 | 400, 409 |
-| PUT | `/:id` | Editar | `{nombre?, telefono?, email?}` | 200 | 400, 404, 409 |
-| DELETE | `/:id` | Borrar (sus vehículos en cascada) | — | 204 | 404, 409 si tiene turnos |
-| GET | `/mio` | Mi ficha (cliente logueado) | — | 200 | 404 si la cuenta no tiene ficha |
-| PUT | `/mio` | Editar mi nombre/teléfono | `{nombre?, telefono?}` | 200 | 400 |
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| GET | `/` | Listar (`?texto=` nombre, DNI, teléfono o patente) | — |
+| GET | `/mio` | Ficha del cliente logueado | — |
+| GET | `/:id` | Ficha con vehículos y turnos | — |
+| POST | `/` | Alta. DNI repetido → 409 `DNI_EXISTENTE` | `{nombre, apellido, dni, telefono, email}` |
+| PUT | `/:id` | Editar (el DNI no cambia) | `{nombre, apellido, telefono, email}` |
 
 ### Vehículos (`/api/vehiculos`)
 
-Cada vehículo se devuelve con `service: { estado, proximoKm, proximaFecha }`.
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| GET | `/` | Listar (`?texto=&activo=&clienteId=`) | — |
+| GET | `/buscar` | Buscar por patente (`?patente=`) | — |
+| GET | `/:id` | Ficha técnica con próximo service | — |
+| POST | `/` | Alta. El personal indica `clienteId`; el cliente carga a su nombre | `{patente, clienteId?, marca, modelo, anio, tipo, km, observaciones?}` |
+| PUT | `/:id` | Editar datos técnicos | `{marca, modelo, anio, tipo, km, observaciones?, confirmar?}` |
+| GET | `/:id/baja` | Vista previa de la baja (turnos que se cancelarían) | — |
+| POST | `/:id/desactivar` | Baja lógica | `{motivo, observacion?, confirmar?}` |
 
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| GET | `/` | Listar (`?q=` patente, marca, modelo o titular) | — | 200 | 400 |
-| GET | `/:id` | Historial: turnos y lavados | — | 200 | 400, 404 |
-| POST | `/` | Crear. El personal indica `clienteId`; un CLIENTE carga a su nombre | `{patente, marca, modelo, anio?, km?, clienteId?}` | 201 | 400, 409 patente repetida |
-| PUT | `/:id` | Editar | campos a cambiar | 200 | 400, 404, 409 |
-| POST | `/:id/service` | Registrar service hoy con esos km | `{km}` | 200 | 400, 404 |
-| DELETE | `/:id` | Borrar. ADMIN cualquiera; un CLIENTE solo los suyos ("Mis autos") | — | 204 | 403 auto ajeno, 404, 409 si tiene turnos reservados o lavados |
+### Agenda (`/api/agenda`)
+
+| Método | Ruta | Qué hace | Body / query |
+| :--- | :--- | :--- | :--- |
+| GET | `/disponibilidad` | Franjas libres del día para esos servicios: `{servicios, duracionMin, fecha, cerrado, franjas, disponibles, …}` | `?fecha=AAAA-MM-DD&servicioIds=1,3` |
+| GET | `/disponibilidad/mes` | Días con lugar en el mes | `?mes=AAAA-MM&servicioIds=1,3` |
+| GET | `/semana` | Turnos de la semana | `?desde=` |
+| GET | `/bloqueos` | Bloqueos vigentes | — |
+| POST | `/bloqueos` | Bloquear días u horas; los turnos afectados pasan a "a reprogramar" | `{fechaDesde, fechaHasta, horaDesde?, horaHasta?, motivo, descripcion?, confirmar?}` |
+| DELETE | `/bloqueos/:id` | Quitar un bloqueo | — |
+| GET | `/notificaciones` | Historial de correos (`?resultado=`) | — |
 
 ### Turnos (`/api/turnos`)
 
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| GET | `/disponibles?fecha=` | Horarios del día: `{horarios, ocupados, libres}` | — | 200 | 400 |
-| GET | `/mios` | Turnos del cliente logueado | — | 200 | — |
-| GET | `/` | Agenda (`?fecha=`, `?estado=`) | — | 200 | 400 |
-| GET | `/:id` | Detalle | — | 200 | 400, 404 |
-| POST | `/` | Reservar uno o más servicios. Un CLIENTE reserva para sí (se ignora `clienteId`) | `{fecha, hora, servicioIds: number[], vehiculoId, clienteId?, nota?}` | 201 | 400 (pasado, domingo, horario fuera de atención, sin vehículo o vehículo de otro cliente, sin servicios, servicio inexistente, más de un servicio de lavadero), 409 horario ocupado |
-| PUT | `/:id` | Editar / reprogramar | campos a cambiar (incluye `estado`) | 200 | 400, 404, 409 |
-| PATCH | `/:id/estado` | Cambiar estado. Al pasar a COMPLETADO descuenta los insumos (una vez) y registra el service si es de lubricentro | `{estado}` | 200 | 400, 404 |
-| POST | `/:id/recordatorio` | Enviar el recordatorio por e-mail | — | 201 | 400 sin e-mail, 404, 409 turno cancelado o completado |
-| PATCH | `/:id/cancelar` | Cancelar (el cliente, solo los suyos sin empezar) | — | 200 | 403, 404, 409 |
-| DELETE | `/:id` | Borrar | — | 204 | 404 |
+Un turno incluye de 1 a 5 servicios (`TurnoServicio`). La duración y el precio del turno son la suma de sus servicios,
+con el precio vigente al reservar. No se puede pedir un servicio que ya está incluido en un combo elegido.
 
-### Lavados (`/api/lavados`)
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| GET | `/` | Listado (`?desde=&hasta=&estado=&texto=&vehiculoId=`); el cliente ve solo los suyos | — |
+| GET | `/hoy` | Turnos del día (`?fecha=`) | — |
+| GET | `/:id` | Detalle con servicios, acciones posibles y correos enviados | — |
+| GET | `/:id/comprobante` | Datos del comprobante | — |
+| POST | `/` | Reserva en línea del cliente. Envía el correo de confirmación | `{vehiculoId, servicioIds, fecha, hora, observaciones?}` |
+| POST | `/manual` | Asignación por el personal. Envía el correo de confirmación | `{clienteId, vehiculoId, servicioIds, fecha, hora, canal: TELEFONO\|PRESENCIAL, observaciones?}` |
+| POST | `/:id/cancelar` | Cancela (cliente: hasta 48 h antes). Envía el correo de cancelación | `{motivo}` |
+| POST | `/:id/reprogramar` | Cambia fecha y hora (cliente: hasta 48 h antes). Envía el correo de reprogramación | `{fecha, hora}` |
+| POST | `/:id/iniciar` | Pasa el turno de hoy a "en curso" | — |
 
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| GET | `/` | Listar (`?fecha=`) | — | 200 | 400 |
-| GET | `/:id` | Detalle | — | 200 | 400, 404 |
-| POST | `/` | Registrar ingreso (empleado = usuario logueado; precio = el del servicio) | `{vehiculoId, servicioId, observaciones?}` | 201 | 400 vehículo inexistente o servicio que no es de lavadero |
-| PUT | `/:id` | Editar | campos a cambiar | 200 | 400, 404 |
-| DELETE | `/:id` | Anular | — | 204 | 404 |
+Errores propios: `400` fecha pasada o fuera del horario de atención, servicio inactivo o sin precio, servicio incluido en un combo,
+vehículo de otro cliente o inactivo, fuera de plazo para cancelar; `409` `HORARIO_NO_DISPONIBLE` o `VEHICULO_SUPERPUESTO`.
+
+**Correos automáticos:** confirmación, cancelación y reprogramación al momento; recordatorio una sola vez unas 48 h antes
+del turno, avisando que es el último momento para cancelar o reprogramar en línea. Los envía la tarea programada
+`/api/cron/tareas` (cada 5 min desde GitHub Actions), que además reintenta los correos con error.
+
+### Servicios (`/api/servicios`)
+
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| GET | `/publicos` | Catálogo público con precio vigente | — |
+| GET | `/` | Listar (`?texto=&tipo=SERVICIO\|COMBO&activo=`) | — |
+| GET | `/:id` | Detalle con receta e incluidos | — |
+| POST | `/` | Alta de servicio o combo (un combo incluye al menos 2) | `{nombre, descripcion?, tipo, duracionMin, precio, incluye[], insumos[{insumoId, cantidad}], activo}` |
+| PUT | `/:id` | Editar | igual que el alta, sin `precio` |
+| PATCH | `/:id/estado` | Activar / desactivar | `{activo, confirmar?}` |
+| GET | `/precios` | Grilla de precios vigentes y programados | — |
+| POST | `/precios` | Precio individual desde una fecha | `{servicioId, precio, vigenteDesde}` |
+| POST | `/precios/porcentual` | Ajuste porcentual a varios servicios | `{servicioIds, porcentaje, vigenteDesde}` |
+
+### Servicios realizados (`/api/servicios-realizados`)
+
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| GET | `/empleados` | Personal que puede figurar como responsable | — |
+| GET | `/preparar/:vehiculoId` | Datos para registrar: el vehículo y sus turnos | — |
+| POST | `/` | Registra el servicio, descuenta los insumos y recalcula el próximo service con el menor intervalo (km y meses) de los insumos usados | `{vehiculoId, turnoId?, fechaRealizacion, kmAlMomento, servicioIds, insumos[], empleadoId?, observaciones?, confirmar?}` |
+| GET | `/vehiculo/:vehiculoId` | Historial (`?desde=&hasta=&servicioId=`) | — |
 
 ### Insumos (`/api/insumos`)
 
-Cada insumo se devuelve con `bajo: true` cuando `stock <= stockMinimo`.
+Los insumos con unidad `UNIDAD` (filtros, etc.) solo admiten cantidades enteras en el alta, los ingresos, los ajustes,
+las recetas y el registro de servicios; los de `L` y `KG` admiten decimales.
 
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| GET | `/` | Listar con los servicios que lo usan | — | 200 | — |
-| GET | `/:id` | Detalle con los últimos movimientos | — | 200 | 400, 404 |
-| POST | `/` | Alta con carga inicial | `{nombre, unidad, stock, stockMinimo}` | 201 | 400, 409 nombre repetido |
-| PUT | `/:id` | Editar nombre, unidad o mínimo (el stock no) | campos a cambiar | 200 | 400, 404 |
-| POST | `/:id/movimientos` | Carga (+) o ajuste (−) con motivo | `{cantidad, motivo}` | 200 | 400 si dejaría stock negativo, 404 |
-| DELETE | `/:id` | Borrar (sale de las recetas) | — | 204 | 404 |
+| Método | Ruta | Qué hace | Body |
+| :--- | :--- | :--- | :--- |
+| GET | `/` | Listar (`?texto=&criticos=&activo=`) | — |
+| GET | `/:id` · `/:id/movimientos` | Detalle y movimientos | — |
+| POST | `/` | Alta | `{nombre, marca?, unidad: L\|UNIDAD\|KG, stockInicial, umbralMinimo, intervaloKm?, intervaloMeses?}` |
+| PUT | `/:id` | Editar umbral, intervalos o estado | `{umbralMinimo, intervaloKm?, intervaloMeses?, activo?}` |
+| POST | `/:id/ingreso` | Ingreso de mercadería (personal) | `{cantidad, fechaIngreso, proveedor?, remito?, costoUnitario?}` |
+| POST | `/:id/ajuste` | Ajuste de inventario (ADMIN) | `{nuevoStock, motivo: INVENTARIO_FISICO\|MERMA\|CORRECCION, observacion?}` |
 
-### Correos (`/api/correos`)
+### Reportes y configuración
 
-| Método | Ruta | Qué hace | Éxito |
-| :--- | :--- | :--- | :---: |
-| GET | `/` | `{configurado, totales, correos}` (últimos 50) | 200 |
-| POST | `/recordatorios` | Envía los recordatorios de los turnos activos de mañana que todavía no lo recibieron (lo mismo que hace el servidor solo, cada hora) | 200 |
-
-### Usuarios (`/api/usuarios`) — personal
-
-| Método | Ruta | Qué hace | Body | Éxito | Errores |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| GET | `/` | Listar (sin `passwordHash`) | — | 200 | — |
-| GET | `/:id` | Detalle | — | 200 | 400, 404 |
-| POST | `/` | Alta de personal | `{nombre, email, password, rol: ADMIN\|EMPLEADO}` | 201 | 400, 409 |
-| PUT | `/:id` | Editar nombre, rol o contraseña | `{nombre?, rol?, password?}` | 200 | 400, 404 |
-| DELETE | `/:id` | Borrar | — | 204 | 400 si es uno mismo, 404, 409 si tiene lavados |
-
-### Panel (`/api/panel`)
-
-| Método | Ruta | Qué hace | Éxito |
-| :--- | :--- | :--- | :---: |
-| GET | `/resumen` | `{turnosDelDia, turnosPendientes, vehiculosAtendidos, ingresosDelDia, agenda, lavados, serviceAtrasado, semana, estados, insumosBajos}` del día | 200 |
+| Método | Ruta | Qué hace |
+| :--- | :--- | :--- |
+| GET | `/api/reportes/panel` | Panel del administrador |
+| GET | `/api/reportes/panel-cliente` | Resumen del cliente logueado |
+| GET | `/api/reportes/turnos` | `?desde=&hasta=&estados=&servicioId=&formato=json\|csv` |
+| GET | `/api/reportes/ocupacion` | `?anio=&mes=` |
+| GET | `/api/reportes/stock` | `?desde=&hasta=&insumoId=&soloBajoUmbral=&formato=json\|csv` |
+| GET | `/api/configuracion/publica` | Datos del local, horarios, anticipaciones y minutos de inactividad (público) |
+| GET · PUT | `/api/configuracion` | Leer y guardar `{nombre, direccion, telefono, emailContacto?, horarios[7], capacidad, intervaloMin, anticipacionMaxDias, anticipacionMinCancelHoras, confirmar?}` |
+| GET/POST | `/api/cron/tareas` | Envía correos pendientes y recordatorios (`Authorization: Bearer <CRON_SECRET>`) |

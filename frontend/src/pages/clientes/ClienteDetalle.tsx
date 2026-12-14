@@ -1,13 +1,13 @@
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Alert, Col, Row } from 'react-bootstrap';
-import { FiEdit2, FiPlus } from 'react-icons/fi';
+import { FiCalendar, FiEdit2, FiPlus } from 'react-icons/fi';
 import { EncabezadoPagina } from '../../components/Formulario';
 import { Grilla } from '../../components/Grilla';
 import { Cargando, ErrorCarga } from '../../components/Estado';
 import { EstadoTurnoBadge, EtiquetaActivo, Patente } from '../../components/Ui';
 import { useFetch } from '../../hooks/useFetch';
 import { useAuth } from '../../hooks/useAuth';
-import { fecha, km, TEXTO_TIPO_VEHICULO } from '../../utils/formato';
+import { fecha, km, nombresServicios, TEXTO_TIPO_VEHICULO } from '../../utils/formato';
 import type { Cliente } from '../../types';
 
 /** Ficha del cliente: datos, vehículos y próximos turnos. */
@@ -28,12 +28,11 @@ export function ClienteDetalle() {
         titulo={`${c.apellido}, ${c.nombre}`}
         texto={`DNI ${c.dni}`}
         acciones={
-          esAdmin && (
-            <>
-              <Link to={`/clientes/${c.id}/editar`} className="btn-sgi-outline"><FiEdit2 /> Editar datos</Link>
-              <Link to={`/vehiculos/nuevo?clienteId=${c.id}`} className="btn-sgi"><FiPlus /> Agregar vehículo</Link>
-            </>
-          )
+          <>
+            {esAdmin && <Link to={`/clientes/${c.id}/editar`} className="btn-sgi-outline"><FiEdit2 /> Editar datos</Link>}
+            <Link to={`/turnos/asignar?clienteId=${c.id}`} className="btn-sgi-outline"><FiCalendar /> Asignar turno</Link>
+            <Link to={`/vehiculos/nuevo?clienteId=${c.id}`} className="btn-sgi"><FiPlus /> Agregar vehículo</Link>
+          </>
         }
       />
       {(state as { aviso?: string } | null)?.aviso && <Alert variant="success">{(state as { aviso: string }).aviso}</Alert>}
@@ -83,7 +82,7 @@ export function ClienteDetalle() {
           columnas={[
             { titulo: 'Fecha', celda: (t) => <Link to={`/turnos/${t.id}`}>{fecha(t.fecha)}</Link>, orden: (t) => `${t.fecha} ${t.hora}` },
             { titulo: 'Hora', celda: (t) => t.hora },
-            { titulo: 'Servicio', celda: (t) => t.servicio.nombre },
+            { titulo: 'Servicio', celda: (t) => nombresServicios(t.servicios) },
             { titulo: 'Patente', celda: (t) => (t.vehiculo ? <Patente patente={t.vehiculo.patente} /> : '—') },
             { titulo: 'Estado', celda: (t) => <EstadoTurnoBadge estado={t.estado} /> },
           ]}

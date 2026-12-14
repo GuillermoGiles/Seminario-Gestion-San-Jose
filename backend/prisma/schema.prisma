@@ -116,8 +116,6 @@ model Usuario {
   debeCambiarPassword     Boolean   @default(false) // contraseña temporal (CU-AUT-05)
   intentosFallidos        Int       @default(0) // RN-05
   bloqueadoHasta          DateTime?
-  intentosCodigo          Int       @default(0) // CU-AUT-04 A2
-  recuperacionBloqueadaHasta DateTime?
   versionSesion           Int       @default(0) // CU-AUT-03: al cerrar sesión se invalida el token
   createdAt               DateTime  @default(now())
 
@@ -128,12 +126,13 @@ model Usuario {
   precios     PrecioServicio[]
 }
 
-/// RN-06: código de 6 dígitos, vigencia 15 minutos, un solo uso. Se guarda hasheado.
+/// RN-06: enlace de recuperación por correo. El token (aleatorio, 256 bits) se guarda
+/// hasheado (SHA-256), vence a los 30 minutos y se puede usar una sola vez.
 model CodigoRecuperacion {
   id         Int      @id @default(autoincrement())
   usuarioId  Int
   usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  codigoHash String
+  tokenHash  String   @unique
   expiraEn   DateTime
   usado      Boolean  @default(false)
   createdAt  DateTime @default(now())
@@ -184,9 +183,9 @@ model Turno {
   id                  Int            @id @default(autoincrement())
   fecha               String // AAAA-MM-DD
   hora                String // HH:mm
-  duracionMin         Int // foto de la duración del servicio al reservar
+  duracionMin         Int // foto de la duración total de los servicios al reservar
   estado              EstadoTurno    @default(CONFIRMADO)
-  precio              Decimal        @db.Decimal(10, 2) // RN-04 precio pactado
+  precio              Decimal        @db.Decimal(10, 2) // RN-04 precio pactado (suma de los servicios)
   canal               CanalTurno     @default(WEB)
   observaciones       String?
   motivoCancelacion   String?
@@ -198,12 +197,25 @@ model Turno {
   cliente             Cliente        @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   vehiculoId          Int
   vehiculo            Vehiculo       @relation(fields: [vehiculoId], references: [id], onDelete: Restrict)
-  servicioId          Int
-  servicio            Servicio       @relation(fields: [servicioId], references: [id], onDelete: Restrict)
+  servicios           TurnoServicio[] // uno o más servicios por turno
   detalle             DetalleServicio?
   notificaciones      Notificacion[]
 
   @@index([fecha])
+}
+
+/// Servicios elegidos en un turno, con la foto del precio y la duración al reservar (RN-04).
+model TurnoServicio {
+  turnoId     Int
+  turno       Turno    @relation(fields: [turnoId], references: [id], onDelete: Cascade)
+  servicioId  Int
+  servicio    Servicio @relation(fields: [servicioId], references: [id], onDelete: Restrict)
+  precio      Decimal  @db.Decimal(10, 2)
+  duracionMin Int
+  orden       Int      @default(0)
+
+  @@id([turnoId, servicioId])
+  @@index([servicioId])
 }
 
 /// CU-AGE-06: franjas bloqueadas (feriados, mantenimiento). Sin horas = día completo.
@@ -249,7 +261,7 @@ model Servicio {
   incluye      ComboServicio[]  @relation("combo") // si es combo: los servicios que lo forman
   enCombos     ComboServicio[]  @relation("componente")
   insumos      ServicioInsumo[] // insumos habituales (sugerencia en CU-SER-01)
-  turnos       Turno[]
+  turnos       TurnoServicio[]
   realizados   DetalleServicioItem[]
 }
 
@@ -385,9 +397,8 @@ model Configuracion {
   intervaloMin              Int    @default(30) // 15, 30 o 60
   anticipacionMaxDias       Int    @default(60)
   anticipacionMinCancelHoras Int   @default(48) // RN-02
-  inactividadMin            Int    @default(30) // RN-07
-  intentosLogin             Int    @default(5) // RN-05
-  minutosBloqueo            Int    @default(15) // RN-05
+  // Los parámetros de seguridad (RN-05 intentos y bloqueo, RN-07 inactividad) son
+  // constantes del código (config/negocio.ts): no los modifica el administrador.
 }
 
 model HorarioAtencion {

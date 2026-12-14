@@ -103,7 +103,29 @@ export const TEXTO_TIPO_VEHICULO: Record<TipoVehiculo, string> = {
   OTRO: 'Otro',
 };
 
-export const TEXTO_UNIDAD: Record<Unidad, string> = { L: 'L', UNIDAD: 'unidad', KG: 'kg' };
+export const TEXTO_UNIDAD: Record<Unidad, string> = { L: 'L', UNIDAD: 'u.', KG: 'kg' };
+
+/** Los insumos por unidad (filtros, etc.) se cuentan con enteros; litros y kilos admiten 2 decimales. */
+export const esEntera = (u: Unidad) => u === 'UNIDAD';
+
+/** Paso de los campos numéricos de cantidad: 1 por unidad, 0,01 en litros y kilos. */
+export const pasoCantidad = (u: Unidad) => (esEntera(u) ? '1' : '0.01');
+
+/** Número sin la unidad: entero por unidad ("3"), con 2 decimales en litros y kilos ("4,50"). */
+export function numeroSegunUnidad(valor: number | string, unidad: Unidad): string {
+  const n = Number(valor);
+  return esEntera(unidad) && Number.isInteger(n) ? n.toLocaleString('es-AR') : decimal(n);
+}
+
+/** Cantidad con su unidad: "3 u." (por unidad, sin decimales) o "4,50 L". */
+export function cantidad(valor: number | string, unidad: Unidad): string {
+  return `${numeroSegunUnidad(valor, unidad)} ${TEXTO_UNIDAD[unidad]}`;
+}
+
+/** "Cambio de aceite + Lavado básico": servicios de un turno. */
+export function nombresServicios(servicios: { servicio: { nombre: string } }[] | undefined): string {
+  return (servicios ?? []).map((s) => s.servicio.nombre).join(' + ');
+}
 
 export const TEXTO_ROL = { ADMIN: 'Administrador', EMPLEADO: 'Empleado', CLIENTE: 'Cliente' } as const;
 

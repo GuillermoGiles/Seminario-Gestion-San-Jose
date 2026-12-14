@@ -12,29 +12,23 @@ import { BotonCarga, ModalConfirmacion } from '../../components/Ui';
 import { useAuth } from '../../hooks/useAuth';
 import { useFetch } from '../../hooks/useFetch';
 import { apiFetch } from '../../services/api';
-import { anio, kilometraje, numeroDeInput, patente, textoOpcional } from '../../schemas/validaciones';
+import { datosTecnicosVehiculo, numeroDeInput, patente } from '../../schemas/validaciones';
 import { datosDeError, mensajeDeError, normalizarPatente, TEXTO_TIPO_VEHICULO } from '../../utils/formato';
 import type { Cliente, FichaVehiculo, TipoVehiculo, Vehiculo } from '../../types';
 
-const tecnicos = {
-  marca: z.string().trim().min(2, 'La marca debe tener entre 2 y 30 caracteres').max(30, 'La marca debe tener entre 2 y 30 caracteres'),
-  modelo: z.string().trim().min(1, 'El modelo es obligatorio').max(40, 'El modelo no puede superar los 40 caracteres'),
-  anio,
-  tipo: z.enum(['AUTO', 'CAMIONETA', 'UTILITARIO', 'MOTO', 'OTRO'], { message: 'Elegí el tipo de vehículo' }),
-  km: kilometraje,
-  observaciones: textoOpcional(250),
-};
+const tecnicos = datosTecnicosVehiculo;
 const schemaAlta = z.object({ patente, clienteId: z.number().optional(), ...tecnicos });
 const schemaEdicion = z.object({ patente: z.string(), clienteId: z.number().optional(), ...tecnicos });
 type Datos = z.infer<typeof schemaAlta>;
 
-/** CU-CLI-02 Registrar Vehículo y CU-CLI-03 Editar Datos (Administrador y Cliente). */
+/** CU-CLI-02 Registrar Vehículo (Administrador, Empleado y Cliente) y CU-CLI-03 Editar Datos (Administrador y Cliente). */
 export function VehiculoForm() {
   const { id } = useParams();
   const [query] = useSearchParams();
   const navigate = useNavigate();
   const { tieneRol } = useAuth();
-  const esAdmin = tieneRol('ADMIN');
+  // El personal elige el propietario; el cliente registra un vehículo propio
+  const esAdmin = tieneRol('ADMIN', 'EMPLEADO');
   const edicion = Boolean(id);
   const [cargando, setCargando] = useState(edicion);
   const [error, setError] = useState<string | null>(null);

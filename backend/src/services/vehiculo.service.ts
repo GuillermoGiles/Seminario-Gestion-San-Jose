@@ -5,6 +5,7 @@ import type { VehiculoBaja, VehiculoCreate, VehiculoFiltro, VehiculoUpdate } fro
 import { horaActualAR, hoyAR } from "../utils/fechas";
 import { clienteDelActor, esCliente, SIN_PERMISO, verificarAlcance, type Actor } from "./alcance.service";
 import { notificarTurno } from "./notificacion.service";
+import { serviciosDelTurno } from "../utils/turnoServicios";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Módulo 2 · Vehículos (CU-CLI-02 a CU-CLI-06)
@@ -22,7 +23,7 @@ async function turnosFuturos(vehiculoId: number) {
       estado: { in: ["CONFIRMADO", "A_REPROGRAMAR"] },
       OR: [{ fecha: { gt: hoy } }, { fecha: hoy, hora: { gte: ahora } }],
     },
-    select: { id: true, fecha: true, hora: true, servicio: { select: { nombre: true } } },
+    select: { id: true, fecha: true, hora: true, servicios: serviciosDelTurno },
     orderBy: [{ fecha: "asc" }, { hora: "asc" }],
   });
 }

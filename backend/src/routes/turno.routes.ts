@@ -41,9 +41,9 @@ router.get("/hoy", personal, validateQuery(z.object({ fecha: fechaSchema.optiona
 router.get("/:id", validateParams(idParamSchema), turnoController.getById);
 router.get("/:id/comprobante", validateParams(idParamSchema), turnoController.comprobante);
 router.post("/", authorize("CLIENTE"), validate(reservaSchema), turnoController.reservar); // CU-AGE-02
-router.post("/manual", soloAdmin, validate(turnoManualSchema), turnoController.asignarManual); // CU-AGE-07
-router.post("/:id/cancelar", authorize("ADMIN", "CLIENTE"), validateParams(idParamSchema), validate(cancelarSchema), turnoController.cancelar);
-router.post("/:id/reprogramar", authorize("ADMIN", "CLIENTE"), validateParams(idParamSchema), validate(reprogramarSchema), turnoController.reprogramar);
+router.post("/manual", personal, validate(turnoManualSchema), turnoController.asignarManual); // CU-AGE-07 (Administrador o Empleado)
+router.post("/:id/cancelar", authorize("ADMIN", "EMPLEADO", "CLIENTE"), validateParams(idParamSchema), validate(cancelarSchema), turnoController.cancelar);
+router.post("/:id/reprogramar", authorize("ADMIN", "EMPLEADO", "CLIENTE"), validateParams(idParamSchema), validate(reprogramarSchema), turnoController.reprogramar);
 router.post("/:id/iniciar", personal, validateParams(idParamSchema), turnoController.iniciar);
 
 export default router;

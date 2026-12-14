@@ -28,8 +28,12 @@ export async function yo(req: Request, res: Response) {
   res.json(usuario);
 }
 
-export async function solicitarCodigo(req: Request, res: Response) {
-  res.json(await authService.solicitarCodigo(req.body.email));
+export async function solicitarEnlace(req: Request, res: Response) {
+  res.json(await authService.solicitarEnlace(req.body.email));
+}
+
+export async function validarEnlace(req: Request, res: Response) {
+  res.json(await authService.validarEnlace(req.body.token));
 }
 
 export async function restablecer(req: Request, res: Response) {

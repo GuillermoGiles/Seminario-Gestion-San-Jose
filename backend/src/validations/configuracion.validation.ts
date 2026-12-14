@@ -34,10 +34,7 @@ export const configuracionSchema = z.object({
   intervaloMin: z.union([z.literal(15), z.literal(30), z.literal(60)], { message: "El intervalo debe ser 15, 30 o 60 minutos" }),
   anticipacionMaxDias: z.number().int().min(1, "Entre 1 y 180").max(180, "Entre 1 y 180"),
   anticipacionMinCancelHoras: z.number().int().min(0, "Entre 0 y 168").max(168, "Entre 0 y 168"),
-  // Seguridad
-  inactividadMin: z.number().int().min(5, "Entre 5 y 120").max(120, "Entre 5 y 120"),
-  intentosLogin: z.number().int().min(3, "Entre 3 y 10").max(10, "Entre 3 y 10"),
-  minutosBloqueo: z.number().int().min(5, "Entre 5 y 60").max(60, "Entre 5 y 60"),
+  // La seguridad (RN-05, RN-07) no se configura acá: es fija (config/negocio.ts → SEGURIDAD)
   // CU-REP-05 A1: confirmación explícita cuando hay turnos afectados
   confirmar: z.boolean().optional(),
 });

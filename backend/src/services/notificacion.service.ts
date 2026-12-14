@@ -1,9 +1,10 @@
 import type { Prisma, TipoNotificacion } from "@prisma/client";
 import { prisma, num } from "../config/prisma";
 import { correoConfigurado, obtenerTransporter, remitente } from "../config/mail";
-import { NOTIF_MAX_INTENTOS, NOTIF_REINTENTO_MIN } from "../config/negocio";
+import { NOTIF_MAX_INTENTOS, NOTIF_REINTENTO_MIN, RECORDATORIO_HORAS, RECORDATORIO_MARGEN_HORAS } from "../config/negocio";
 import { URL_FRONTEND } from "../config/env";
-import { fechaDMA, hoyAR, sumarDias } from "../utils/fechas";
+import { fechaDMA, horasHasta, hoyAR, instanteAR, sumarDias } from "../utils/fechas";
+import { nombresServicios, serviciosDelTurno } from "../utils/turnoServicios";
 import { emailSchema } from "../validations/common.validation";
 import * as configuracion from "./configuracion.service";
 
@@ -81,7 +82,7 @@ export async function registrarYEnviar(datos: {
 const turnoComprobanteInclude = {
   cliente: true,
   vehiculo: true,
-  servicio: true,
+  servicios: serviciosDelTurno,
 } satisfies Prisma.TurnoInclude;
 
 type TurnoComprobante = Prisma.TurnoGetPayload<{ include: typeof turnoComprobanteInclude }>;
@@ -107,7 +108,8 @@ export async function comprobante(turno: TurnoComprobante, tipo?: TipoNotificaci
     numero: turno.id,
     cliente: `${turno.cliente.nombre} ${turno.cliente.apellido}`,
     patente: turno.vehiculo.patente,
-    servicio: turno.servicio.nombre,
+    servicio: nombresServicios(turno.servicios),
+    servicios: turno.servicios.map((s) => ({ nombre: s.servicio.nombre, duracionMin: s.duracionMin, precio: num(s.precio) })),
     fecha: turno.fecha,
     hora: turno.hora,
     duracionMin: turno.duracionMin,
@@ -115,7 +117,24 @@ export async function comprobante(turno: TurnoComprobante, tipo?: TipoNotificaci
     estado,
     motivo: turno.estado === "CANCELADO" ? turno.motivoCancelacion : null,
     local: { nombre: local.nombre, direccion: local.direccion, telefono: local.telefono },
+    anticipacionCancelHoras: local.anticipacionMinCancelHoras,
   };
+}
+
+/** Fecha y hora límite para cancelar o reprogramar online (RN-02), en texto "dd/mm/aaaa a las HH:mm hs". */
+function limiteCancelacion(fecha: string, hora: string, horas: number) {
+  const limite = new Date(instanteAR(fecha, hora).getTime() - horas * 3_600_000);
+  const partes = new Intl.DateTimeFormat("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(limite);
+  const p = (t: string) => partes.find((x) => x.type === t)?.value ?? "";
+  return `${p("day")}/${p("month")}/${p("year")} a las ${p("hour")}:${p("minute")} hs`;
 }
 
 function textoCorreo(c: Awaited<ReturnType<typeof comprobante>>, tipo: TipoNotificacion) {
@@ -125,19 +144,33 @@ function textoCorreo(c: Awaited<ReturnType<typeof comprobante>>, tipo: TipoNotif
     REPROGRAMADO: "Tu turno fue reprogramado. Los nuevos datos son:",
     CANCELADO: "Tu turno fue cancelado.",
     A_REPROGRAMAR: "Por un cierre de agenda del local tu turno tiene que reprogramarse. Elegí un nuevo horario desde Mis turnos o comunicate con nosotros.",
-    RECORDATORIO: "Te recordamos tu turno de mañana:",
+    RECORDATORIO: "Te recordamos que tenés un turno en los próximos días:",
   };
+  const cierre: string[] = [];
+  if (tipo === "RECORDATORIO") {
+    cierre.push(
+      c.anticipacionCancelHoras > 0
+        ? `Si no podés venir, cancelalo o reprogramalo desde "Mis turnos" antes del ${limiteCancelacion(c.fecha, c.hora, c.anticipacionCancelHoras)}. Después de ese momento comunicate con el local.`
+        : `Si no podés venir, cancelalo o reprogramalo desde "Mis turnos".`,
+      "",
+    );
+  } else if (tipo === "CONFIRMADO" || tipo === "REPROGRAMADO") {
+    if (c.anticipacionCancelHoras > 0) {
+      cierre.push(`Podés cancelar o reprogramar desde "Mis turnos" hasta ${c.anticipacionCancelHoras} h antes del turno.`, "");
+    }
+  }
   return [
     saludo,
     "",
     intro[tipo] ?? "",
     "",
     `Turno #${c.numero} – ${c.estado}`,
-    `Servicio: ${c.servicio}`,
+    c.servicios.length > 1 ? `Servicios: ${c.servicio}` : `Servicio: ${c.servicio}`,
     `Vehículo: ${c.patente}`,
     `Fecha: ${fechaDMA(c.fecha)}  Hora: ${c.hora} hs`,
     ...(c.motivo ? [`Motivo: ${c.motivo}`] : []),
     "",
+    ...cierre,
     `${c.local.nombre} · ${c.local.direccion} · Tel. ${c.local.telefono}`,
     `Comprobante: ${URL_FRONTEND}/turnos/${c.numero}/comprobante`,
   ].join("\n");
@@ -199,18 +232,29 @@ export async function procesarPendientes() {
   return { procesados: pendientes.length, enviados };
 }
 
-/** Recordatorio automático a los turnos confirmados de mañana que todavía no lo recibieron. */
+/**
+ * Aviso de 48 h: recordatorio a los turnos confirmados que empiezan dentro de las próximas
+ * 48 h (+ un margen de 2 h) y todavía no lo recibieron. Llega antes de que venza el plazo
+ * para cancelar o reprogramar online (RN-02) y le indica al cliente hasta cuándo puede hacerlo.
+ * Lo dispara la tarea programada cada 5 minutos.
+ */
 export async function enviarRecordatorios() {
-  const manana = sumarDias(hoyAR(), 1);
-  const turnos = await prisma.turno.findMany({
-    where: { fecha: manana, estado: "CONFIRMADO", recordatorioEnviado: false },
-    select: { id: true },
+  const ventana = RECORDATORIO_HORAS + RECORDATORIO_MARGEN_HORAS;
+  const hoy = hoyAR();
+  const candidatos = await prisma.turno.findMany({
+    where: { fecha: { gte: hoy, lte: sumarDias(hoy, Math.ceil(ventana / 24) + 1) }, estado: "CONFIRMADO", recordatorioEnviado: false },
+    select: { id: true, fecha: true, hora: true },
+  });
+  const turnos = candidatos.filter((t) => {
+    const h = horasHasta(t.fecha, t.hora);
+    return h > 0 && h <= ventana;
   });
   for (const t of turnos) {
-    await notificarTurno(t.id, "RECORDATORIO");
-    await prisma.turno.update({ where: { id: t.id }, data: { recordatorioEnviado: true } });
+    // Se marca antes de enviar: si dos tareas corren a la vez, solo una lo manda
+    const { count } = await prisma.turno.updateMany({ where: { id: t.id, recordatorioEnviado: false }, data: { recordatorioEnviado: true } });
+    if (count) await notificarTurno(t.id, "RECORDATORIO");
   }
-  return { fecha: manana, enviados: turnos.length };
+  return { horasAntes: RECORDATORIO_HORAS, enviados: turnos.length };
 }
 
 /** Panel de notificaciones (Administrador): últimos envíos y totales por resultado. */

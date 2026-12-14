@@ -9,7 +9,7 @@ import { BotonCarga, EstadoTurnoBadge } from '../../components/Ui';
 import { useFetch } from '../../hooks/useFetch';
 import { useAuth } from '../../hooks/useAuth';
 import { apiFetch } from '../../services/api';
-import { datosDeError, diaYFecha, mensajeDeError } from '../../utils/formato';
+import { datosDeError, diaYFecha, mensajeDeError, nombresServicios } from '../../utils/formato';
 import type { Turno } from '../../types';
 
 /** CU-AGE-04 Reprogramar Turno: mismo turno, nueva fecha y hora. */
@@ -49,7 +49,7 @@ export function Reprogramar() {
       <EncabezadoPagina
         eyebrow={tieneRol('CLIENTE') ? 'MIS TURNOS' : 'TURNOS'}
         titulo={`Reprogramar turno #${t.id}`}
-        texto={<>{t.servicio.nombre} · {t.vehiculo.patente} · actual: <span className="text-capitalize">{diaYFecha(t.fecha)}</span> {t.hora} hs <EstadoTurnoBadge estado={t.estado} /></>}
+        texto={<>{nombresServicios(t.servicios)} · {t.vehiculo.patente} · actual: <span className="text-capitalize">{diaYFecha(t.fecha)}</span> {t.hora} hs <EstadoTurnoBadge estado={t.estado} /></>}
       />
       {!t.puedeReprogramar && (
         <Alert variant="warning">
@@ -61,7 +61,7 @@ export function Reprogramar() {
         <>
           <div className="card-sgi mb-3">
             <div className="card-sgi-body">
-              <SelectorFranja key={clave} servicioId={t.servicio.id} valor={franja} onChange={setFranja} actual={{ fecha: t.fecha, hora: t.hora }} />
+              <SelectorFranja key={clave} servicioIds={t.servicios.map((s) => s.servicioId)} valor={franja} onChange={setFranja} actual={{ fecha: t.fecha, hora: t.hora }} />
             </div>
           </div>
           <div className="resumen-turno">

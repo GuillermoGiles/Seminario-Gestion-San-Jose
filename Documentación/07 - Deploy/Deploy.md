@@ -50,7 +50,7 @@ GitHub Actions (cada 5 min) ──► /api/cron/tareas   (recordatorios y reinte
 
 ## 3. Tareas programadas (GitHub Actions)
 
-El plan gratuito de Vercel solo permite cron diario. Por eso `.github/workflows/cron.yml` llama cada 5 minutos a `/api/cron/tareas`, que envía los recordatorios 24 h antes del turno y reintenta los correos fallidos.
+El plan gratuito de Vercel solo permite cron diario. Por eso `.github/workflows/cron.yml` llama cada 5 minutos a `/api/cron/tareas`, que envía los recordatorios 48 h antes del turno (último momento para cancelar o reprogramar en línea) y reintenta los correos fallidos.
 
 En GitHub, entrá a **Settings → Secrets and variables → Actions** y cargá:
 
@@ -58,6 +58,12 @@ En GitHub, entrá a **Settings → Secrets and variables → Actions** y cargá:
 - `CRON_SECRET`: el mismo valor que en Vercel.
 
 Para probarlo, andá a **Actions → Tareas programadas → Run workflow**.
+
+### Migraciones automáticas
+
+`.github/workflows/migraciones.yml` aplica `prisma migrate deploy` a Supabase cada vez que llega a `main` una
+migración nueva (también se puede correr a mano en **Actions → Migrar base → Run workflow**). Necesita el secret
+`DIRECT_URL` con la conexión **Session pooler** (puerto 5432) de Supabase.
 
 ## 4. Integración continua
 

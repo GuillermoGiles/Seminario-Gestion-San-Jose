@@ -18,17 +18,25 @@ La especificación funcional es la **Actividad N.º 6 – Análisis y Diseño** 
 
 | Módulo | Casos de uso |
 | :--- | :--- |
-| 1 · Autenticación y usuarios | CU-AUT-01 Registrar cliente · 02 Iniciar sesión (bloqueo por intentos) · 03 Cerrar sesión · 04 Recuperar contraseña (código por correo) · 05 Gestionar usuarios · 06 Configurar el sistema |
+| 1 · Autenticación y usuarios | CU-AUT-01 Registrar cliente · 02 Iniciar sesión (bloqueo por intentos) · 03 Cerrar sesión · 04 Recuperar contraseña (enlace por correo) · 05 Gestionar usuarios · 06 Configurar el sistema |
 | 2 · Clientes y vehículos | CU-CLI-01 Gestionar clientes · 02 Registrar vehículo · 03 Modificar vehículo · 04 Ficha técnica · 05 Buscar por patente · 06 Desactivar vehículo |
 | 3 · Agenda y turnos | CU-AGE-01 Consultar disponibilidad · 02 Reservar turno · 03 Cancelar · 04 Reprogramar · 05 Notificaciones · 06 Gestionar agenda (bloqueos) · 07 Asignar turno manualmente |
 | 4 · Servicios e historial | CU-SER-01 Registrar servicio realizado · 02 Historial del vehículo · 03 Catálogo de servicios y combos · 04 Precios (individual y porcentual) · 05 a 07 Stock de insumos (alta, ajustes, ingresos, movimientos) |
 | 5 · Reportes | CU-REP-01 Turnos y servicios (CSV y PDF) · 02 Ocupación (gráficos) · 03 Stock · 04 Panel del administrador · 05 Historial de notificaciones |
 
+Además:
+- un turno puede incluir varios servicios (hasta 5): se suman la duración y el precio;
+- al reservar se puede dar de alta el vehículo sin salir de la pantalla;
+- el empleado también asigna, cancela y reprograma turnos, y da de alta clientes y vehículos;
+- correos de confirmación, cancelación, reprogramación y recordatorio 48 h antes (último momento para cancelar en línea);
+- los insumos que se cuentan por unidad (filtros, etc.) solo aceptan cantidades enteras;
+- tema claro / oscuro (se recuerda en el navegador).
+
 Reglas de negocio RN-01 a RN-09:
 - permisos por rol;
 - 48 h de anticipación para cancelar o reprogramar;
 - capacidad por franja;
-- sesión que vence por inactividad;
+- sesión que vence por inactividad (30 min) y bloqueo tras 5 intentos fallidos durante 15 min, fijos en `backend/src/config/negocio.ts`;
 - grillas con orden, paginación de 10 filas y filtros;
 - campos obligatorios marcados.
 
