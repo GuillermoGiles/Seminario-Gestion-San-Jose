@@ -11,7 +11,7 @@ import { precioVigente, preciosVigentes } from "./precio.service";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const detalleInclude = {
-  incluye: { include: { servicio: { select: { id: true, nombre: true } } } },
+  incluye: { include: { servicio: { select: { id: true, nombre: true, esLavado: true } } } },
   insumos: { include: { insumo: { select: { id: true, nombre: true, marca: true, unidad: true, stockActual: true } } } },
 } satisfies Prisma.ServicioInclude;
 
@@ -68,6 +68,7 @@ export async function create(datos: ServicioCreate, usuarioId: number) {
       tipo: datos.tipo,
       duracionMin: datos.duracionMin,
       activo: datos.activo,
+      esLavado: datos.tipo === "SERVICIO" && datos.esLavado,
       precios: { create: { precio: datos.precio, vigenteDesde: hoyAR(), usuarioId } },
       incluye: datos.tipo === "COMBO" ? { create: datos.incluye.map((servicioId) => ({ servicioId })) } : undefined,
       insumos: { create: datos.insumos.map((i) => ({ insumoId: i.insumoId, cantidad: i.cantidad })) },
@@ -110,6 +111,7 @@ export async function update(id: number, datos: ServicioUpdate) {
         tipo: datos.tipo,
         duracionMin: datos.duracionMin, // los turnos existentes guardaron su propia duración
         activo: datos.activo,
+        esLavado: datos.tipo === "SERVICIO" && datos.esLavado,
         incluye: datos.tipo === "COMBO" ? { create: datos.incluye.map((servicioId) => ({ servicioId })) } : undefined,
         insumos: { create: datos.insumos.map((i) => ({ insumoId: i.insumoId, cantidad: i.cantidad })) },
       },

@@ -30,6 +30,7 @@ export function ServicioForm() {
   const [incluye, setIncluye] = useState<number[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [activo, setActivo] = useState(true);
+  const [esLavado, setEsLavado] = useState(false);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -46,6 +47,7 @@ export function ServicioForm() {
         setIncluye(s.incluye.map((i) => i.servicioId));
         setItems(s.insumos.map((i) => ({ insumoId: i.insumoId, cantidad: String(Number(i.cantidad)) })));
         setActivo(s.activo);
+        setEsLavado(s.esLavado);
       })
       .catch((err) => setError(mensajeDeError(err)))
       .finally(() => setCargando(false));
@@ -77,6 +79,7 @@ export function ServicioForm() {
       incluye: tipo === 'COMBO' ? incluye : [],
       insumos: usados.map((i) => ({ insumoId: i.insumoId, cantidad: Number(i.cantidad) })),
       activo,
+      esLavado: tipo === 'SERVICIO' && esLavado,
       confirmar: conf,
       ...(edicion ? {} : { precio: Number(precio) }),
     };
@@ -122,6 +125,11 @@ export function ServicioForm() {
           </Col>
         )}
         <Col md={4} className="d-flex align-items-center"><Form.Check type="switch" id="sv-activo" label="Activo (disponible para reservar)" checked={activo} onChange={(e) => setActivo(e.target.checked)} /></Col>
+        {tipo === 'SERVICIO' && (
+          <Col md={8} className="d-flex align-items-center">
+            <Form.Check type="checkbox" id="sv-lavado" label="Es un lavado (un turno admite un solo lavado, también si viene dentro de un combo)" checked={esLavado} onChange={(e) => setEsLavado(e.target.checked)} />
+          </Col>
+        )}
       </Row>
 
       {tipo === 'COMBO' && (

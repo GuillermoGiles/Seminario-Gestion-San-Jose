@@ -209,6 +209,20 @@ describe.skipIf(!hayBase)("API con base de datos (casos de uso y reglas de negoc
       expect(r.status).toBe(400);
       expect(r.body.error).toMatch(/ya está incluido/);
     });
+
+    it("admite un solo lavado por turno, también contando el que trae un combo", async () => {
+      const premium = 4; // Lavado premium (seed)
+      const dos = await request(app).get(`/api/agenda/disponibilidad?servicioIds=${servicioId},${premium}&fecha=${fecha}`).set(auth(cliente));
+      expect(dos.status).toBe(400);
+      expect(dos.body.error).toMatch(/un solo lavado/);
+
+      // "Combo lavado + aceite" trae el premium: tampoco admite el básico
+      const combo = await prisma.servicio.findFirst({ where: { tipo: "COMBO", incluye: { some: { servicioId: premium } } } });
+      if (!combo) return;
+      const r = await request(app).post("/api/turnos").set(auth(cliente)).send({ vehiculoId, servicioIds: [combo.id, servicioId], fecha, hora: "09:00" });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toMatch(/ya incluye un lavado/);
+    });
   });
 
   describe("Empleado: asigna turnos como el administrador", () => {

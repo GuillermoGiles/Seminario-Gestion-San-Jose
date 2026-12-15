@@ -136,7 +136,7 @@ async function main() {
       (await prisma.servicio.findUnique({ where: { nombre: s.nombre } })) ??
       (await prisma.servicio.create({
         data: {
-          nombre: s.nombre, descripcion: s.descripcion, duracionMin: s.duracionMin,
+          nombre: s.nombre, descripcion: s.descripcion, duracionMin: s.duracionMin, esLavado: s.nombre.startsWith("Lavado"),
           precios: {
             create: [
               { precio: Math.round(s.precio * 0.85), vigenteDesde: sumarDias(hoy, -120), usuarioId: adminId },

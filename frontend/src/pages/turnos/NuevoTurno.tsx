@@ -63,12 +63,24 @@ export function NuevoTurno({ modo }: { modo: 'cliente' | 'admin' }) {
 
   /** Un combo ya incluye ciertos servicios: no se pueden elegir los dos. */
   const incluidoEn = (id: number) => elegidos.find((c) => c.tipo === 'COMBO' && c.incluye.some((i) => i.servicioId === id)) ?? null;
+  /** Un solo lavado por turno: el suelto o el que trae un combo. */
+  const traeLavado = (s: Servicio) => s.esLavado || s.incluye.some((i) => i.servicio.esLavado);
+  const bloqueo = (s: Servicio): string | null => {
+    if (servicioIds.includes(s.id)) return null;
+    const combo = incluidoEn(s.id);
+    if (combo) return `Ya está incluido en "${combo.nombre}"`;
+    if (!traeLavado(s)) return null;
+    const comboConLavado = elegidos.find((x) => x.tipo === 'COMBO' && traeLavado(x));
+    if (comboConLavado) return `"${comboConLavado.nombre}" ya incluye un lavado`;
+    if (s.esLavado && elegidos.some((x) => x.esLavado)) return 'Ya elegiste un lavado (básico o premium, uno solo)';
+    return null;
+  };
   const alternarServicio = (s: Servicio) => {
     setErrores((e) => ({ ...e, servicioIds: '' }));
     if (servicioIds.includes(s.id)) return setServicioIds(servicioIds.filter((x) => x !== s.id));
     if (servicioIds.length >= MAX_SERVICIOS) return setErrores((e) => ({ ...e, servicioIds: `Podés elegir hasta ${MAX_SERVICIOS} servicios por turno` }));
-    // Al elegir un combo se quitan los servicios sueltos que ya incluye
-    const quitar = s.tipo === 'COMBO' ? s.incluye.map((i) => i.servicioId) : [];
+    // Al elegir un combo se quitan los servicios sueltos que ya incluye (y el lavado suelto, si el combo trae uno)
+    const quitar = s.tipo === 'COMBO' ? [...s.incluye.map((i) => i.servicioId), ...(traeLavado(s) ? elegidos.filter((x) => x.esLavado).map((x) => x.id) : [])] : [];
     setServicioIds([...servicioIds.filter((x) => !quitar.includes(x)), s.id]);
   };
 
@@ -186,7 +198,7 @@ export function NuevoTurno({ modo }: { modo: 'cliente' | 'admin' }) {
             <Row className="g-2">
               {disponibles.map((s) => {
                 const elegido = servicioIds.includes(s.id);
-                const combo = incluidoEn(s.id);
+                const motivo = bloqueo(s);
                 return (
                   <Col md={6} lg={4} key={s.id}>
                     <button
@@ -194,8 +206,8 @@ export function NuevoTurno({ modo }: { modo: 'cliente' | 'admin' }) {
                       className={`opcion${elegido ? ' elegida' : ''}`}
                       onClick={() => alternarServicio(s)}
                       aria-pressed={elegido}
-                      disabled={!elegido && combo !== null}
-                      title={combo ? `Ya está incluido en "${combo.nombre}"` : s.descripcion ?? undefined}
+                      disabled={motivo !== null}
+                      title={motivo ?? s.descripcion ?? undefined}
                     >
                       <div className="d-flex justify-content-between align-items-start gap-2">
                         <span className="fw-bold">{s.nombre}</span>
@@ -203,7 +215,7 @@ export function NuevoTurno({ modo }: { modo: 'cliente' | 'admin' }) {
                       </div>
                       <div className="small text-muted">
                         {s.tipo === 'COMBO' ? 'Combo · ' : ''}{s.duracionMin} min · {pesos(s.precio)}
-                        {combo && <> · incluido en el combo</>}
+                        {motivo && <><br /><span className="d-inline-block fst-italic">{motivo}</span></>}
                       </div>
                     </button>
                   </Col>
