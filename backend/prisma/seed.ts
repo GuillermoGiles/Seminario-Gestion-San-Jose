@@ -69,8 +69,8 @@ const servicios: { nombre: string; descripcion: string; duracionMin: number; pre
 ];
 
 const combos = [
-  { nombre: "Combo service completo", descripcion: "Cambio de aceite y filtro + filtro de aire + lavado básico.", duracionMin: 90, precio: 58000,
-    incluye: ["Cambio de aceite y filtro", "Cambio de filtro de aire", "Lavado básico"] },
+  { nombre: "Combo service completo", descripcion: "Cambio de aceite y filtro + filtro de aire.", duracionMin: 60, precio: 58000,
+    incluye: ["Cambio de aceite y filtro", "Cambio de filtro de aire"] },
   { nombre: "Combo lavado + aceite", descripcion: "Cambio de aceite y filtro + lavado premium.", duracionMin: 105, precio: 55000,
     incluye: ["Cambio de aceite y filtro", "Lavado premium"] },
 ];

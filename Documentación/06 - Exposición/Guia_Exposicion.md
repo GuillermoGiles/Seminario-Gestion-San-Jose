@@ -24,7 +24,7 @@ El hilo es el problema del negocio: hoy todo está en cuadernos, nadie sabe cuá
 **Parte 1: el cliente (3 min)**
 1. Inicio sin sesión: los servicios vienen de la API. Mostrar que la NavBar solo ofrece *Ingresar* y *Crear cuenta*.
 2. **Crear cuenta** (tocar el ojito: la contraseña se ve y se oculta) → queda logueado en **Mi cuenta**. Ir a **Reservar turno** sin autos: avisa que hace falta uno y lo deja agregar ahí mismo, escribiendo la patente en minúscula y con espacios (`ab 123-cd`): se guarda `AB 123 CD` y queda elegido.
-3. **Reservar turno**: elegir *Cambio de Aceite* + *Alineación* + *Lavado Básico* y después tocar *Lavado Premium*: reemplaza al Básico (un solo lavado por turno) y el total se recalcula. Los horarios tachados están ocupados o ya pasaron. Elegir uno → aparece en *Próximos turnos*.
+3. **Reservar turno**: elegir *Cambio de Aceite* + *Alineación* + *Lavado Básico* y mostrar que *Lavado Premium* queda bloqueado (un solo lavado por turno); con *Combo lavado + aceite* se bloquean los dos lavados. El total se recalcula. Los horarios tachados están ocupados o ya pasaron. Elegir uno → aparece en *Próximos turnos*.
 4. En **Mi cuenta**, agregar un segundo auto y cambiar el *Auto principal*: los indicadores pasan a ser de ese auto. Eliminarlo con el tachito (si tuviera turnos reservados, la API responde 409 y se muestra el motivo).
 5. Escribir `/panel` en la barra → **Acceso denegado**. "Esconder el link no alcanza: la ruta tiene su `PrivateRoute` y la API su 403".
 

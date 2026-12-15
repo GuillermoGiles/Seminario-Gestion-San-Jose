@@ -184,8 +184,12 @@ Authorization: Bearer {{tokenCliente}}
 GET {{baseUrl}}/api/agenda/disponibilidad?fecha={{diaTurno}}&servicioIds=1,1
 Authorization: Bearer {{tokenCliente}}
 
-### 400: "Lavado básico" ya está incluido en el "Combo service completo" (id 6)
-GET {{baseUrl}}/api/agenda/disponibilidad?fecha={{diaTurno}}&servicioIds=6,3
+### 400: "Lavado premium" ya está incluido en el "Combo lavado + aceite" (id 7)
+GET {{baseUrl}}/api/agenda/disponibilidad?fecha={{diaTurno}}&servicioIds=7,4
+Authorization: Bearer {{tokenCliente}}
+
+### 400: el "Combo lavado + aceite" ya incluye un lavado: no admite el Lavado básico
+GET {{baseUrl}}/api/agenda/disponibilidad?fecha={{diaTurno}}&servicioIds=7,3
 Authorization: Bearer {{tokenCliente}}
 
 ### Reserva en línea con dos servicios (envía el correo de confirmación)
