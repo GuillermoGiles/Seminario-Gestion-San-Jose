@@ -104,7 +104,7 @@ export async function serviciosElegidos(ids: number[], db: Db = prisma) {
   const unicos = [...new Set(ids)];
   const encontrados = await db.servicio.findMany({
     where: { id: { in: unicos } },
-    include: { incluye: { select: { servicioId: true } } },
+    include: { incluye: { select: { servicioId: true, servicio: { select: { nombre: true, esLavado: true } } } } },
   });
   const servicios = unicos.map((id) => encontrados.find((s) => s.id === id));
   if (servicios.some((s) => !s || !s.activo)) {
@@ -116,6 +116,16 @@ export async function serviciosElegidos(ids: number[], db: Db = prisma) {
     if (repetido) {
       throw new AppError(400, `"${repetido.nombre}" ya está incluido en el combo "${combo.nombre}"`, { campo: "servicioIds" });
     }
+  }
+  // Un solo lavado por turno: el elegido suelto o el que trae un combo
+  const lavados = lista.filter((s) => s.esLavado || s.incluye.some((i) => i.servicio.esLavado));
+  if (lavados.length > 1) {
+    const combo = lavados.find((s) => s.tipo === "COMBO");
+    throw new AppError(
+      400,
+      combo ? `El combo "${combo.nombre}" ya incluye un lavado: no se puede sumar otro` : "Elegí un solo lavado por turno",
+      { campo: "servicioIds" },
+    );
   }
   return { servicios: lista, duracionMin: lista.reduce((acc, s) => acc + s.duracionMin, 0) };
 }

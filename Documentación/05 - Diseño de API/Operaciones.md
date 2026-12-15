@@ -99,7 +99,7 @@ Varias operaciones que afectan otros registros responden `409` con un resumen y 
 ### Turnos (`/api/turnos`)
 
 Un turno incluye de 1 a 5 servicios (`TurnoServicio`). La duración y el precio del turno son la suma de sus servicios,
-con el precio vigente al reservar. No se puede pedir un servicio que ya está incluido en un combo elegido.
+con el precio vigente al reservar. No se puede pedir un servicio que ya está incluido en un combo elegido, y el turno admite un solo lavado (básico o premium), contando también el que trae un combo: los servicios marcados como lavado (`esLavado`) se excluyen entre sí.
 
 | Método | Ruta | Qué hace | Body |
 | :--- | :--- | :--- | :--- |

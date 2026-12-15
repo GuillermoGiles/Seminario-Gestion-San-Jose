@@ -68,7 +68,7 @@ destinatario, asunto, cuerpo, `resultado` (`PENDIENTE`, `ENVIADO`, `ERROR`, `OMI
 
 ### Módulo 4 · Servicios, historial y stock
 
-**Servicio.** `nombre` (único), `tipo` (`SERVICIO` o `COMBO`), `duracionMin`, `activo`.
+**Servicio.** `nombre` (único), `tipo` (`SERVICIO` o `COMBO`), `duracionMin`, `activo` y `esLavado` (un turno admite un solo lavado, también contando el que trae un combo).
 
 **PrecioServicio.** Historial de precios; el vigente es el de mayor `vigenteDesde` que ya empezó (CU-SER-04).
 

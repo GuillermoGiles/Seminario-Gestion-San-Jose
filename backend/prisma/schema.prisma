@@ -256,6 +256,7 @@ model Servicio {
   tipo         TipoServicio     @default(SERVICIO)
   duracionMin  Int
   activo       Boolean          @default(true)
+  esLavado     Boolean          @default(false) // un turno admite un solo lavado (también contando los de un combo)
   createdAt    DateTime         @default(now())
   precios      PrecioServicio[]
   incluye      ComboServicio[]  @relation("combo") // si es combo: los servicios que lo forman

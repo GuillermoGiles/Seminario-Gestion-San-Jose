@@ -13,7 +13,7 @@ export async function publicos(_req: Request, res: Response) {
   res.json(
     servicios
       .filter((s) => s.precio !== null)
-      .map((s) => ({ id: s.id, nombre: s.nombre, descripcion: s.descripcion, tipo: s.tipo, duracionMin: s.duracionMin, precio: s.precio, incluye: s.incluye.map((i) => i.servicio.nombre) })),
+      .map((s) => ({ id: s.id, nombre: s.nombre, descripcion: s.descripcion, tipo: s.tipo, duracionMin: s.duracionMin, precio: s.precio, esLavado: s.esLavado, incluye: s.incluye.map((i) => i.servicio.nombre) })),
   );
 }
 export async function getById(req: Request, res: Response) {

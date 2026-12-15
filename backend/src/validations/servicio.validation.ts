@@ -17,6 +17,7 @@ const servicioBase = z.object({
     .default([])
     .refine((xs) => new Set(xs.map((x) => x.insumoId)).size === xs.length, "Hay insumos repetidos"),
   activo: z.boolean().default(true),
+  esLavado: z.boolean().default(false),
   confirmar: z.boolean().optional(),
 });
 

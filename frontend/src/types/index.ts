@@ -178,8 +178,10 @@ export interface Servicio {
   tipo: TipoServicio;
   duracionMin: number;
   activo: boolean;
+  /** Un turno admite un solo lavado (también contando el que trae un combo). */
+  esLavado: boolean;
   precio: number | null;
-  incluye: { servicioId: number; servicio: { id: number; nombre: string } }[];
+  incluye: { servicioId: number; servicio: { id: number; nombre: string; esLavado: boolean } }[];
   insumos: { insumoId: number; cantidad: number; insumo: InsumoRef }[];
 }
 
