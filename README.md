@@ -122,7 +122,7 @@ Las validaciones V-01 a V-11 se aplican con Zod en el navegador y de nuevo en la
 
 ## Pruebas
 
-**70 pruebas automatizadas** con Vitest, Supertest y Testing Library: 57 en el backend y 13 en el frontend. Las de integración recorren los casos de uso contra un PostgreSQL real. El CI las corre en cada *push* a `main` y en cada *pull request*, junto con el chequeo de tipos, el lint y el build.
+**71 pruebas automatizadas** con Vitest, Supertest y Testing Library: 58 en el backend y 13 en el frontend. Las de integración recorren los casos de uso contra un PostgreSQL real. El CI las corre en cada *push* a `main` y en cada *pull request*, junto con el chequeo de tipos, el lint y el build.
 
 ```bash
 cd backend && npm test
@@ -173,7 +173,7 @@ Sin SMTP configurado los correos no se envían: quedan como *simulados* en la pa
 
 ## Equipo
 
-Proyecto del **Grupo 10** de Seminario Integrador 2026, Ingeniería en Sistemas de Información, **UTN FRLP**. Parte del trabajo que el equipo empezó en Desarrollo de Software.
+Proyecto del **Grupo 10** de Seminario Integrador 2026, Ingeniería en Sistemas de Información, **UTN FRLP**. Continúa el sistema que hicimos en Desarrollo de Software ([repositorio original](https://github.com/GuillermoGiles/UTN-DS26-Grupo-4)), donde también participó León Luna Guelfo.
 
 - **Guillermo Giles** · backend y modelo de datos · [GitHub](https://github.com/GuillermoGiles) · [LinkedIn](https://www.linkedin.com/in/guillermogiles)
 - Franco Lafitte

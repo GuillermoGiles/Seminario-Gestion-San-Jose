@@ -49,12 +49,12 @@ export const ENLACE_RECUPERACION_VIGENCIA_MIN = 30;
 export const ENLACE_RECUPERACION_ESPERA_SEG = 60;
 
 /**
- * Recordatorio previo al turno: se envía unas 48 h antes, justo antes de que venza el plazo
- * para cancelar o reprogramar online (RN-02). Se manda con este margen de anticipación
- * extra para que el cliente todavía pueda hacerlo.
+ * Recordatorio previo al turno: sale antes de que venza el plazo de 48 h para cancelar o
+ * reprogramar online (RN-02). El margen es amplio (entre 72 y 48 h antes) porque GitHub Actions
+ * demora las tareas programadas: en la práctica corren cada varias horas, no cada 5 minutos.
  */
 export const RECORDATORIO_HORAS = 48;
-export const RECORDATORIO_MARGEN_HORAS = 2;
+export const RECORDATORIO_MARGEN_HORAS = 24;
 
 /** CU-AGE-05 A1: reintenta hasta 3 veces, cada 5 minutos. */
 export const NOTIF_MAX_INTENTOS = 3;

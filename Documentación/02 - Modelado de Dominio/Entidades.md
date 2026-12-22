@@ -56,7 +56,7 @@ Puede existir sin cuenta (la carga el personal) o estar vinculada a un `Usuario`
 
 **Turno.** `fecha`, `hora`, `estado` (`CONFIRMADO`, `EN_CURSO`, `REALIZADO`, `CANCELADO`, `A_REPROGRAMAR`), `canal`
 (`WEB`, `TELEFONO`, `PRESENCIAL`), `duracionMin` y `precio` (suma de sus servicios al reservar, RN-04),
-datos de cancelación, `reprogramado` y `recordatorioEnviado` (el recordatorio de 48 h sale una sola vez).
+datos de cancelación, `reprogramado` y `recordatorioEnviado` (el recordatorio sale una sola vez).
 
 **TurnoServicio.** Servicios de un turno. Clave (`turnoId`, `servicioId`), con la foto del `precio` y la `duracionMin`
 de cada servicio y su `orden`. Se borra con el turno (`Cascade`); un servicio usado en turnos no se borra (`Restrict`).

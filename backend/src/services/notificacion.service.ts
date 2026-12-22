@@ -233,10 +233,10 @@ export async function procesarPendientes() {
 }
 
 /**
- * Aviso de 48 h: recordatorio a los turnos confirmados que empiezan dentro de las próximas
- * 48 h (+ un margen de 2 h) y todavía no lo recibieron. Llega antes de que venza el plazo
+ * Recordatorio a los turnos confirmados que empiezan dentro de las próximas 72 h
+ * (48 h + un margen de 24 h) y todavía no lo recibieron. Llega antes de que venza el plazo
  * para cancelar o reprogramar online (RN-02) y le indica al cliente hasta cuándo puede hacerlo.
- * Lo dispara la tarea programada cada 5 minutos.
+ * Lo dispara la tarea programada (ver .github/workflows/cron.yml).
  */
 export async function enviarRecordatorios() {
   const ventana = RECORDATORIO_HORAS + RECORDATORIO_MARGEN_HORAS;

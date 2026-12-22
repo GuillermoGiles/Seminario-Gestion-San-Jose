@@ -8,7 +8,7 @@ Navegador ──► Vercel ── frontend/dist (estático, SPA)
                                          │ DATABASE_URL (pooler)
                                          ▼
                                  Supabase · PostgreSQL
-GitHub Actions (cada 5 min) ──► /api/cron/tareas   (recordatorios y reintentos de correo)
+GitHub Actions (programado) ──► /api/cron/tareas   (recordatorios y reintentos de correo)
 ```
 
 ## 1. Base de datos en Supabase
@@ -50,7 +50,7 @@ GitHub Actions (cada 5 min) ──► /api/cron/tareas   (recordatorios y reinte
 
 ## 3. Tareas programadas (GitHub Actions)
 
-El plan gratuito de Vercel solo permite cron diario. Por eso `.github/workflows/cron.yml` llama cada 5 minutos a `/api/cron/tareas`, que envía los recordatorios 48 h antes del turno (último momento para cancelar o reprogramar en línea) y reintenta los correos fallidos.
+El plan gratuito de Vercel solo permite cron diario. Por eso `.github/workflows/cron.yml` llama a `/api/cron/tareas`, que envía los recordatorios entre 72 y 48 h antes del turno (antes de que venza el plazo para cancelar o reprogramar en línea) y reintenta los correos fallidos. Está programado cada 5 minutos, pero GitHub suele demorar varias horas entre corridas: por eso el recordatorio tiene 24 h de margen.
 
 En GitHub, entrá a **Settings → Secrets and variables → Actions** y cargá:
 

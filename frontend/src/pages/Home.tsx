@@ -41,7 +41,7 @@ export function Home() {
       <Row className="g-3 mb-5">
         {[
           { icono: <FiCalendar />, titulo: 'Turnos online', texto: 'Ves la disponibilidad real y reservás en minutos.' },
-          { icono: <FiBell />, titulo: 'Avisos por correo', texto: 'Confirmación, cambios y recordatorio el día anterior.' },
+          { icono: <FiBell />, titulo: 'Avisos por correo', texto: 'Confirmación, cambios y recordatorio antes del turno.' },
           { icono: <FiTool />, titulo: 'Historial del vehículo', texto: 'Cada servicio queda registrado con el próximo service estimado.' },
         ].map((x) => (
           <Col md={4} key={x.titulo}>

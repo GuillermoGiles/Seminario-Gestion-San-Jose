@@ -116,9 +116,9 @@ con el precio vigente al reservar. No se puede pedir un servicio que ya está in
 Errores propios: `400` fecha pasada o fuera del horario de atención, servicio inactivo o sin precio, servicio incluido en un combo,
 vehículo de otro cliente o inactivo, fuera de plazo para cancelar; `409` `HORARIO_NO_DISPONIBLE` o `VEHICULO_SUPERPUESTO`.
 
-**Correos automáticos:** confirmación, cancelación y reprogramación al momento; recordatorio una sola vez unas 48 h antes
-del turno, avisando que es el último momento para cancelar o reprogramar en línea. Los envía la tarea programada
-`/api/cron/tareas` (cada 5 min desde GitHub Actions), que además reintenta los correos con error.
+**Correos automáticos:** confirmación, cancelación y reprogramación al momento; recordatorio una sola vez, entre 72 y 48 h antes
+del turno, avisando hasta cuándo se puede cancelar o reprogramar en línea. Los envía la tarea programada
+`/api/cron/tareas` (desde GitHub Actions), que además reintenta los correos con error.
 
 ### Servicios (`/api/servicios`)
 

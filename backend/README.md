@@ -77,7 +77,7 @@ El contrato completo está en
 - Un turno incluye de 1 a 5 servicios; duración y precio son la suma (precio vigente al reservar). No se puede pedir un servicio que ya está dentro de un combo elegido.
 - La capacidad por franja y los horarios salen de la configuración; un horario lleno o un vehículo con otro turno en esa franja → `409`.
 - El cliente cancela o reprograma solo con la anticipación configurada (48 h por defecto); el personal no tiene esa restricción.
-- Correos: confirmación, cancelación y reprogramación al momento; un recordatorio unas 48 h antes, último aviso para cancelar en línea. Sin SMTP quedan registrados como simulados.
+- Correos: confirmación, cancelación y reprogramación al momento; un recordatorio entre 72 y 48 h antes, último aviso para cancelar en línea. Sin SMTP quedan registrados como simulados.
 - Al registrar un servicio realizado se descuentan los insumos y el próximo service del vehículo se calcula con el menor intervalo (km y meses) de los insumos usados.
 - Los insumos por `UNIDAD` solo admiten cantidades enteras.
 - Seguridad fija en `config/negocio.ts`: 30 min de inactividad, bloqueo de 15 min tras 5 intentos fallidos. La recuperación usa un enlace de un solo uso que vence a los 30 min.
