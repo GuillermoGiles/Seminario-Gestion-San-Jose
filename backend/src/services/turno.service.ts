@@ -88,7 +88,7 @@ export async function comprobanteDe(id: number, actor: Actor) {
 }
 
 /**
- * ¿El turno ya está dentro de la ventana del recordatorio de 48 h? Entonces no se manda:
+ * ¿El turno ya está dentro de la ventana del recordatorio (72 h)? Entonces no se manda:
  * el cliente acaba de recibir el correo de confirmación o reprogramación.
  */
 function dentroDelRecordatorio(fecha: string, hora: string) {

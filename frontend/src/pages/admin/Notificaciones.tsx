@@ -29,7 +29,7 @@ export function Notificaciones() {
       {data && (
         <Row className="g-3 mb-3">
           <Col xs={6} md={3}><div className="card-sgi"><Kpi etiqueta="ENVIADOS" valor={data.totales.enviados} /></div></Col>
-          <Col xs={6} md={3}><div className="card-sgi"><Kpi etiqueta="PENDIENTES" valor={data.totales.pendientes} nota="Se reintentan cada 5 min" /></div></Col>
+          <Col xs={6} md={3}><div className="card-sgi"><Kpi etiqueta="PENDIENTES" valor={data.totales.pendientes} nota="Se reintentan solas" /></div></Col>
           <Col xs={6} md={3}><div className="card-sgi"><Kpi etiqueta="CON ERROR" valor={data.totales.errores} nota="Tras 3 intentos" /></div></Col>
           <Col xs={6} md={3}><div className="card-sgi"><Kpi etiqueta="OMITIDOS" valor={data.totales.omitidos} nota="Cliente sin correo" /></div></Col>
         </Row>

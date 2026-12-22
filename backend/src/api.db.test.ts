@@ -249,20 +249,35 @@ describe.skipIf(!hayBase)("API con base de datos (casos de uso y reglas de negoc
     });
   });
 
-  describe("Recordatorio de 48 h", () => {
-    it("avisa una sola vez a los turnos que empiezan dentro de las próximas 48 h", async () => {
-      const { enviarRecordatorios } = await import("./services/notificacion.service");
+  describe("Recordatorio previo al turno", () => {
+    // Se crea directo en la base, con el recordatorio pendiente
+    const crearTurnoEn = async (horas: number) => {
       const v = await prisma.vehiculo.findUniqueOrThrow({ where: { id: vehiculoId } });
-      // Turno a ~47 h: se crea directo en la base con el recordatorio pendiente
-      const instante = new Date(Date.now() + 47 * 3_600_000);
+      const instante = new Date(Date.now() + horas * 3_600_000);
       const partes = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(instante);
       const p = (t: string) => partes.find((x) => x.type === t)!.value;
-      const t = await prisma.turno.create({
+      return prisma.turno.create({
         data: {
           fecha: `${p("year")}-${p("month")}-${p("day")}`, hora: `${p("hour").replace("24", "00")}:${p("minute")}`, duracionMin: 30, precio: 1000,
           clienteId: v.clienteId, vehiculoId, servicios: { create: { servicioId, precio: 1000, duracionMin: 30 } },
         },
       });
+    };
+
+    it("avisa con margen antes de que venza el plazo de 48 h, pero no antes de las 72 h", async () => {
+      const { enviarRecordatorios } = await import("./services/notificacion.service");
+      const cercano = await crearTurnoEn(70);
+      const lejano = await crearTurnoEn(75);
+      await enviarRecordatorios();
+      const avisos = (turnoId: number) => prisma.notificacion.count({ where: { turnoId, tipo: "RECORDATORIO" } });
+      expect(await avisos(cercano.id)).toBe(1);
+      expect(await avisos(lejano.id)).toBe(0);
+      await prisma.turno.updateMany({ where: { id: { in: [cercano.id, lejano.id] } }, data: { estado: "CANCELADO" } });
+    });
+
+    it("avisa una sola vez por turno", async () => {
+      const { enviarRecordatorios } = await import("./services/notificacion.service");
+      const t = await crearTurnoEn(47);
       await enviarRecordatorios();
       const avisos = () => prisma.notificacion.count({ where: { turnoId: t.id, tipo: "RECORDATORIO" } });
       expect(await avisos()).toBe(1);
