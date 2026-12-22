@@ -30,9 +30,6 @@
 * **Contrato de API REST:** Endpoints de Auth, Servicios, Clientes, Vehículos, Turnos, Lavados, Usuarios y Panel, con body, éxito y errores de cada uno.
 * **Matriz de Permisos (RBAC):** Control de acceso por endpoint para roles ADMIN, EMPLEADO, CLIENTE y Público ([Matriz_Permisos.md](./05%20-%20Diseño%20de%20API/Matriz_Permisos.md)).
 
-## [06 - Exposición](./06%20-%20Exposición)
-* **Guía de exposición:** guion de la demo por rol, dónde está cada tema de la cursada y preguntas probables ([Guia_Exposicion.md](./06%20-%20Exposición/Guia_Exposicion.md)).
-
 ## [07 - Deploy](./07%20-%20Deploy)
 * **Deploy paso a paso:** Vercel (frontend + API serverless) y Supabase (PostgreSQL); variables, migraciones, tareas programadas y errores comunes ([Deploy.md](./07%20-%20Deploy/Deploy.md)).
 
