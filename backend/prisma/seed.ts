@@ -229,7 +229,7 @@ async function main() {
       // Registro técnico (CU-SER-01) con descuento de insumos (CU-SER-05)
       const componentes = s.tipo === "COMBO" ? s.incluye.map((x) => x.servicioId) : [sid];
       const usos = await prisma.servicioInsumo.findMany({ where: { servicioId: { in: componentes } }, include: { insumo: true } });
-      const km = v.km - (60 + d) * 25;
+      const km = v.km + d * 25; // d es negativo: cuanto más viejo el servicio, menos km
       const kms = usos.map((u) => u.insumo.intervaloKm).filter((x): x is number => x !== null);
       const meses = usos.map((u) => u.insumo.intervaloMeses).filter((x): x is number => x !== null);
       const detalle = await prisma.detalleServicio.create({
